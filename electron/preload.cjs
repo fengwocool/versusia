@@ -11,6 +11,7 @@ contextBridge.exposeInMainWorld('tarou', {
   getNotificationStatus: () => ipcRenderer.invoke('notify:status'),
   testNotification: options => ipcRenderer.invoke('notify:test', options),
   sendNotification: options => ipcRenderer.invoke('notify:send', options),
+  refreshMaterialInventory: () => ipcRenderer.invoke('materials:refresh'),
   getCharacterRatings: () => ipcRenderer.invoke('character-ratings:get'),
   syncCharacterRatings: () => ipcRenderer.invoke('character-ratings:sync'),
   updateDatabase: () => ipcRenderer.invoke('database:update'),

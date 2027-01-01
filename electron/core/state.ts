@@ -74,6 +74,8 @@ export const localLearningAbility = useClientStorage<LearningAbility[]>('localLe
 export const localNpc = useClientStorage<LocalNpc[]>('localNpc', [])
 export const localWeaponList = useClientStorage<any[]>('localWeaponList', [])
 export const localSummonList = useClientStorage<any[]>('localSummonList', [])
+export const localMaterialList = useClientStorage<Record<string, number>>('localMaterialList', {})
+export const localMaterialListUpdatedAt = useClientStorage<number>('localMaterialListUpdatedAt', 0)
 
 // 禁祸筛选
 export const weaponList = useClientStorage<OdiantWeapon[]>('weaponList', [])

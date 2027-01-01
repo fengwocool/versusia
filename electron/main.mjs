@@ -2015,6 +2015,87 @@ async function fetchNpcDetailsFromGame(ids, preferredSlot = null) {
   await Promise.all(Array.from({ length: Math.min(3, pending.length) }, () => worker()))
 }
 
+let materialInventoryFetchPromise = null
+let materialInventoryFetchTimer = null
+let lastMaterialInventoryFetchAt = 0
+
+async function fetchMaterialInventoryFromGame(slot = null) {
+  if (!coreReady)
+    return { ok: false, error: '核心尚未就绪' }
+  if (isDemo)
+    return { ok: false, error: '演示模式没有游戏素材库存' }
+  if (materialInventoryFetchPromise)
+    return materialInventoryFetchPromise
+  lastMaterialInventoryFetchAt = Date.now()
+  materialInventoryFetchPromise = (async () => {
+    const preferredView = (slot === 0 || slot === 1) ? getGameView(slot) : null
+    const view = preferredView || getActiveGameView()
+    const wc = view?.webContents
+    if (!wc || wc.isDestroyed())
+      return { ok: false, error: '游戏视口不可用' }
+    let result = null
+    try {
+      result = await wc.executeJavaScript(`(async () => {
+        try {
+          const props = document.querySelector('#server-props')
+          const version = props ? JSON.parse(props.textContent || '{}').version || '' : ''
+          const headers = { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json, text/javascript, */*; q=0.01' }
+          if (version) headers['X-VERSION'] = String(version)
+          const response = await fetch('/item/article_list/1', { headers, credentials: 'same-origin' })
+          const text = await response.text()
+          let data = null
+          try { data = JSON.parse(text) } catch {}
+          return { status: response.status, auth: text.includes('require_auth'), data, preview: text.slice(0, 160) }
+        } catch (error) {
+          return { status: 0, auth: false, data: null, error: String(error) }
+        }
+      })()`).catch(() => null)
+    }
+    catch (error) {
+      return { ok: false, error: String(error?.message || error) }
+    }
+    if (!result || result.status !== 200 || result.auth || !result.data) {
+      if (result?.auth)
+        return { ok: false, error: '需要先登录游戏账号' }
+      return { ok: false, error: result?.error || `读取素材库存失败（HTTP ${result?.status ?? 0}）` }
+    }
+    try {
+      processCoreCapture({
+        url: 'https://game.granbluefantasy.jp/item/article_list/1',
+        requestData: null,
+        responseData: result.data,
+      })
+      const snapshot = getCoreViewSnapshot()
+      const count = snapshot?.materials ? Object.keys(snapshot.materials).length : 0
+      if (!count)
+        return { ok: false, error: '库存接口返回了数据，但未能解析出素材数量' }
+      return { ok: true, count, updatedAt: snapshot?.materialsUpdatedAt || Date.now() }
+    }
+    catch (error) {
+      return { ok: false, error: String(error?.message || error) }
+    }
+  })()
+  try {
+    return await materialInventoryFetchPromise
+  }
+  finally {
+    materialInventoryFetchPromise = null
+  }
+}
+
+function scheduleMaterialInventoryFetch(delay = 1200, slot = null) {
+  if (isDemo || !coreReady || screenshotDir)
+    return
+  if (Date.now() - lastMaterialInventoryFetchAt < 120000)
+    return
+  if (materialInventoryFetchTimer)
+    return
+  materialInventoryFetchTimer = setTimeout(() => {
+    materialInventoryFetchTimer = null
+    void fetchMaterialInventoryFromGame(slot)
+  }, Math.max(300, delay))
+}
+
 function extractConditionText(value) {
   if (typeof value === 'string')
     return value
@@ -2612,10 +2693,14 @@ function processCapture({ url, method, status, mimeType, requestBody, responseBo
     scheduleBossConditionFetch(slot)
     scheduleCurrentDeckNpcDetails(info.kind === 'battle-start' ? 180 : 500, slot)
   }
-  if (info.kind === 'battle-result')
+  if (info.kind === 'battle-result') {
     scheduleMissingItemNamesFetch(350, slot)
-  if (info.kind === 'home')
+    scheduleMaterialInventoryFetch(1200, slot)
+  }
+  if (info.kind === 'home') {
     scheduleMissingItemNamesFetch(1200, slot)
+    scheduleMaterialInventoryFetch(1800, slot)
+  }
 
   if (target.pathname.includes('/party/deck')) {
     try {
@@ -4838,6 +4923,15 @@ function setupIpc() {
       persistence.set('dropGoals', list)
       refreshStorageInfo()
       return { ok: true, goals: list }
+    }
+    catch (error) {
+      return { ok: false, error: String(error?.message || error) }
+    }
+  })
+
+  ipcMain.handle('materials:refresh', async () => {
+    try {
+      return await fetchMaterialInventoryFromGame(activeGameSlot)
     }
     catch (error) {
       return { ok: false, error: String(error?.message || error) }

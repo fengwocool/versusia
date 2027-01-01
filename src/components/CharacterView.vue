@@ -4,11 +4,12 @@ import AppIcon from './AppIcon.vue'
 import HoverTip from './HoverTip.vue'
 import SummonCollection from './SummonCollection.vue'
 import WeaponCollection from './WeaponCollection.vue'
-import { abilityIcon, assetImg, bonusIcon, hideBroken } from '../gameAssets'
+import { abilityIcon, assetImg, bonusIcon, hideBroken, officialUrl } from '../gameAssets'
 import { getGbfSkillColor, getGbfSkillInfo, translateGbfEntity, translateGbfText } from '../i18n/gbfZh'
 import { WIKI_CHARACTERS } from '../i18n/wiki/characters.js'
 import { CHARACTER_RATINGS, CHARACTER_RATINGS_BY_NAME } from '../i18n/wiki/character-ratings'
 import { CHARACTER_META } from '../i18n/wiki/characters-meta'
+import { ETERNAL_EVOKER_MATERIALS } from '../i18n/wiki/eternal-evoker-materials'
 import { formatNumber } from '../utils'
 
 const props = defineProps({
@@ -72,6 +73,8 @@ const ratingSyncing = ref(false)
 const databaseSync = ref(null)
 const databaseUpdateMessage = ref('')
 const databaseUpdateWarning = ref(false)
+const materialRefreshing = ref(false)
+const materialMessage = ref('')
 let unsubscribeRatings = null
 
 const attributeLabels = { 1: '火', 2: '水', 3: '土', 4: '风', 5: '光', 6: '暗', 9: '特殊' }
@@ -318,9 +321,144 @@ watch(page, () => {
   expandedId.value = null
 })
 
+const materialInventory = computed(() => coreView.value?.materials && typeof coreView.value.materials === 'object' ? coreView.value.materials : {})
+const materialsUpdatedAt = computed(() => Number(coreView.value?.materialsUpdatedAt) || 0)
+const materialInventoryCount = computed(() => Object.keys(materialInventory.value).length)
+
+function materialDef(character) {
+  return ETERNAL_EVOKER_MATERIALS[charMasterId(character)] || null
+}
+
+function materialImageUrl(material) {
+  if (!material?.imgId)
+    return ''
+  return officialUrl(`/sp/assets/${material.imgId}.jpg`)
+}
+
+function isMaterialStageDone(character, stage) {
+  if (!character || character.owned === false)
+    return false
+  if (stage.kind === 'star')
+    return Number(character.evolution || 0) >= Number(stage.target || 0)
+  if (stage.kind === 'skill4')
+    return (Array.isArray(character.ability) && character.ability.length >= 4) || Number(character.level || 0) >= 80
+  if (stage.kind === 'transcendence')
+    return Number(character.level || 0) >= Number(stage.targetLevel || stage.target || 9999)
+  return false
+}
+
+function charMaterialPlan(character) {
+  const def = materialDef(character)
+  if (!def)
+    return []
+  const inventory = materialInventory.value || {}
+  const sections = def.sections.map((section) => {
+    const stages = section.stages.map((stage) => {
+      const done = isMaterialStageDone(character, stage)
+      const materials = stage.materials.map((material) => {
+        const owned = Number(inventory[material.key]) || 0
+        const missing = Math.max(0, Number(material.count) - owned)
+        return { ...material, owned, missing, enough: missing === 0 }
+      })
+      return { ...stage, completed: done, materials }
+    })
+    const remaining = stages.filter(stage => !stage.completed)
+    const next = remaining[0] || null
+    const totals = new Map()
+    for (const stage of remaining) {
+      for (const material of stage.materials) {
+        const old = totals.get(material.key) || { key: material.key, name: material.name, imgId: material.imgId, count: 0 }
+        old.count += Number(material.count) || 0
+        totals.set(material.key, old)
+      }
+    }
+    const aggregate = [...totals.values()].map((item) => {
+      const owned = Number(inventory[item.key]) || 0
+      const missing = Math.max(0, item.count - owned)
+      return { ...item, owned, missing, enough: missing === 0 }
+    }).sort((a, b) => (b.missing - a.missing) || a.name.localeCompare(b.name, 'zh-Hans-CN'))
+    return {
+      key: section.key,
+      title: section.title,
+      stages,
+      remaining,
+      next,
+      aggregate,
+      allDone: remaining.length === 0,
+      progressUnknown: section.key === 'domain' || section.key === 'polaris',
+    }
+  })
+  return sections
+}
+
+function materialSectionSummary(character) {
+  const plan = charMaterialPlan(character)
+  const nexts = plan.filter(section => section.next).map(section => `${section.title}：${section.next.label}`)
+  if (!nexts.length)
+    return plan.length ? '全部阶段已完成' : '暂无素材数据'
+  return `下一阶段：${nexts[0]}`
+}
+
+const eeOverview = computed(() => ['十天众', '十贤者'].map((group) => ({
+  group,
+  members: Object.entries(ETERNAL_EVOKER_MATERIALS)
+    .filter(([, def]) => def.group === group)
+    .map(([masterId, def]) => {
+      const owned = ownedCharacters.value.find(item => String(item.masterId) === String(masterId))
+      const character = owned || {
+        masterId: Number(masterId),
+        paramId: `master-${masterId}`,
+        owned: false,
+        name: def.name,
+        ability: [],
+        artifact: [],
+        exlb: [],
+        masteryBonus: [],
+        lbNodes: [],
+      }
+      return {
+        masterId,
+        name: charName(character),
+        owned: Boolean(owned),
+        level: owned?.level ?? null,
+        maxLevel: owned?.maxLevel ?? null,
+        evolution: owned?.evolution ?? null,
+        maxEvolutionLevel: owned?.maxEvolutionLevel ?? null,
+        image: charImage(character),
+        summary: materialSectionSummary(character),
+      }
+    }),
+})))
+const eeOwnedCount = computed(() => eeOverview.value.reduce((sum, group) => sum + group.members.filter(member => member.owned).length, 0))
+
+async function refreshMaterials() {
+  if (materialRefreshing.value)
+    return
+  materialRefreshing.value = true
+  materialMessage.value = ''
+  try {
+    const result = await window.tarou?.refreshMaterialInventory?.()
+    if (result?.ok) {
+      materialMessage.value = `已读取 ${result.count || 0} 种持有素材`
+      await refreshCoreView()
+    }
+    else {
+      materialMessage.value = result?.error || '读取持有素材失败'
+    }
+  }
+  catch (error) {
+    materialMessage.value = `读取持有素材失败：${error?.message || error}`
+  }
+  finally {
+    materialRefreshing.value = false
+  }
+}
+
 function toggleExpand(character) {
   const key = characterKey(character)
   expandedId.value = expandedId.value === key ? null : key
+  if (expandedId.value && materialDef(character) && !materialsUpdatedAt.value && !materialRefreshing.value)
+    void refreshMaterials()
 }
 
 function hpTotal(character) {
@@ -827,6 +965,29 @@ onBeforeUnmount(() => {
         </div>
       </div>
 
+      <details class="ee-overview-card" :open="limitedFilter === '十贤者' || limitedFilter === '十天众'">
+        <summary>十贤者 / 十天众 等级与养成进度 <span>已识别 {{ eeOwnedCount }} / 20 名</span></summary>
+        <div class="ee-overview-groups">
+          <section v-for="group in eeOverview" :key="group.group" class="ee-overview-group">
+            <h4>{{ group.group }}</h4>
+            <div class="ee-overview-grid">
+              <div v-for="member in group.members" :key="member.masterId" class="ee-overview-item" :class="{ unowned: !member.owned }">
+                <div class="ee-overview-avatar img-shell">
+                  <AppIcon name="user" :size="16" />
+                  <img v-if="member.image" :src="member.image" alt="" draggable="false" @error="hideBroken">
+                </div>
+                <div class="ee-overview-info">
+                  <strong>{{ member.name }}</strong>
+                  <span v-if="member.owned">Lv.{{ member.level ?? '—' }}{{ member.maxLevel ? ` / ${member.maxLevel}` : '' }} · 上限解放 {{ member.evolution ?? '—' }}</span>
+                  <span v-else>未读取到角色</span>
+                  <small>{{ member.summary }}</small>
+                </div>
+              </div>
+            </div>
+          </section>
+        </div>
+      </details>
+
       <div v-if="pagedCharacters.length" class="character-grid">
         <article
           v-for="character in pagedCharacters"
@@ -950,6 +1111,80 @@ onBeforeUnmount(() => {
                 <div class="detail-kv"><span>觉醒等级</span><strong>{{ character.arousalLevel ? `Lv.${character.arousalLevel}` : '—' }}</strong></div>
                 <div class="detail-kv"><span>觉醒形态</span><strong>{{ character.awakeningFormName || formLabels[character.awakeningForm] || character.arousalForm && formLabels[character.arousalForm] || '—' }}</strong></div>
                 <div class="detail-kv"><span>觉醒更新时间</span><strong>{{ character.awakeningUpdatedAt ? new Date(character.awakeningUpdatedAt).toLocaleString('zh-CN') : '—' }}</strong></div>
+              </div>
+            </div>
+
+            <div v-if="materialDef(character)" class="detail-section ee-material-section">
+              <div class="ee-material-head">
+                <div>
+                  <div class="detail-section-title">养成素材 · {{ materialDef(character).group }}</div>
+                  <p class="ee-material-current">
+                    <template v-if="character.owned !== false">
+                      当前用户：<strong>Lv.{{ character.level ?? '—' }}{{ character.maxLevel ? ` / ${character.maxLevel}` : '' }}</strong>
+                      · 上限解放 <strong>{{ character.evolution ?? '—' }}{{ character.maxEvolutionLevel ? ` / ${character.maxEvolutionLevel}` : '' }}</strong>
+                      <template v-if="character.phase"> · 阶段 {{ character.phase }}</template>
+                    </template>
+                    <template v-else>尚未读取到该角色等级，按全部阶段计算</template>
+                  </p>
+                </div>
+                <div class="ee-material-actions">
+                  <span class="ee-inventory-status">持有素材：{{ materialInventoryCount ? `${materialInventoryCount} 种` : '未读取' }}<template v-if="materialsUpdatedAt"> · {{ new Date(materialsUpdatedAt).toLocaleString('zh-CN') }}</template></span>
+                  <button class="plan-btn" type="button" :disabled="materialRefreshing" @click="refreshMaterials">{{ materialRefreshing ? '读取中…' : '刷新持有素材' }}</button>
+                </div>
+              </div>
+              <div v-if="materialMessage" class="ee-material-message">{{ materialMessage }}</div>
+              <div v-if="!materialInventoryCount" class="ee-material-warning">尚未读取到游戏内素材库存。打开游戏内素材列表或点击「刷新持有素材」后会自动记录；当前缺口按持有 0 计算。</div>
+              <div class="ee-material-sections">
+                <div v-for="section in charMaterialPlan(character)" :key="section.key" class="ee-material-block">
+                  <div class="ee-material-block-head">
+                    <strong>{{ section.title }}</strong>
+                    <span v-if="section.allDone" class="ee-done-tag">已完成</span>
+                    <span v-else class="ee-next-tag">下一阶段：{{ section.next.label }}</span>
+                    <small v-if="section.progressUnknown && section.remaining.length">该分支进度未在角色栏位中读取，按未完成计算</small>
+                  </div>
+                  <template v-if="section.next">
+                    <div class="ee-material-grid">
+                      <div v-for="mat in section.next.materials" :key="mat.key" class="ee-material-item" :class="mat.missing > 0 ? 'missing' : 'enough'">
+                        <div class="ee-material-icon img-shell">
+                          <AppIcon name="package" :size="12" />
+                          <img v-if="materialImageUrl(mat)" :src="materialImageUrl(mat)" alt="" draggable="false" @error="hideBroken">
+                        </div>
+                        <div class="ee-material-info">
+                          <strong :title="mat.name">{{ mat.name }}</strong>
+                          <span>持有 {{ mat.owned }} / 需要 {{ mat.count }}</span>
+                        </div>
+                        <em v-if="mat.missing > 0">缺 {{ mat.missing }}</em>
+                        <em v-else class="ok">足够</em>
+                      </div>
+                    </div>
+                    <details v-if="section.remaining.length > 1" class="ee-remaining-details">
+                      <summary>后续阶段与素材汇总（剩余 {{ section.remaining.length }} 阶段）</summary>
+                      <div class="ee-remaining-list">
+                        <div v-for="stage in section.remaining.slice(1)" :key="stage.id" class="ee-remaining-stage">
+                          <strong>{{ stage.label }}</strong>
+                          <div class="ee-material-tags">
+                            <span v-for="mat in stage.materials" :key="mat.key">{{ mat.name }} ×{{ mat.count }}</span>
+                          </div>
+                        </div>
+                      </div>
+                      <div class="ee-aggregate-title">全部剩余阶段素材缺口汇总</div>
+                      <div class="ee-material-grid compact">
+                        <div v-for="mat in section.aggregate" :key="mat.key" class="ee-material-item" :class="mat.missing > 0 ? 'missing' : 'enough'">
+                          <div class="ee-material-icon img-shell">
+                            <AppIcon name="package" :size="10" />
+                            <img v-if="materialImageUrl(mat)" :src="materialImageUrl(mat)" alt="" draggable="false" @error="hideBroken">
+                          </div>
+                          <div class="ee-material-info">
+                            <strong :title="mat.name">{{ mat.name }}</strong>
+                            <span>总需 {{ mat.count }} · 持有 {{ mat.owned }}</span>
+                          </div>
+                          <em v-if="mat.missing > 0">缺 {{ mat.missing }}</em>
+                          <em v-else class="ok">足够</em>
+                        </div>
+                      </div>
+                    </details>
+                  </template>
+                </div>
               </div>
             </div>
 
@@ -1280,6 +1515,55 @@ onBeforeUnmount(() => {
 .lb-plan-control span { font-size: calc(8.5px * var(--ui-font-scale)); color: var(--text-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .lb-plan-node-cost { font-size: calc(8px * var(--ui-font-scale)); color: var(--faint); font-variant-numeric: tabular-nums; }
 
+.ee-overview-card { margin-bottom: 12px; border-radius: 11px; border: 1px solid var(--border); background: rgba(255,255,255,0.02); padding: 9px 11px; }
+.ee-overview-card summary { cursor: pointer; font-size: calc(11px * var(--ui-font-scale)); font-weight: 600; color: var(--text-2); display: flex; align-items: center; gap: 8px; }
+.ee-overview-card summary span { font-weight: 400; color: var(--faint); font-size: calc(9.5px * var(--ui-font-scale)); }
+.ee-overview-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 10px; margin-top: 9px; }
+.ee-overview-group h4 { margin: 0 0 6px; font-size: calc(10.5px * var(--ui-font-scale)); color: var(--gold); }
+.ee-overview-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 5px; }
+.ee-overview-item { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 5px; border-radius: 7px; border: 1px solid rgba(255,255,255,0.05); background: rgba(255,255,255,0.025); }
+.ee-overview-item.unowned { opacity: 0.62; }
+.ee-overview-avatar { width: 30px; height: 38px; border-radius: 5px; flex: none; }
+.ee-overview-avatar img { object-fit: cover; }
+.ee-overview-info { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.ee-overview-info strong { font-size: calc(9.5px * var(--ui-font-scale)); color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ee-overview-info span { font-size: calc(8.5px * var(--ui-font-scale)); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ee-overview-info small { font-size: calc(8px * var(--ui-font-scale)); color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ee-material-section { gap: 8px; padding: 10px; border-radius: 10px; border: 1px solid rgba(240,197,107,0.16); background: rgba(240,197,107,0.035); }
+.ee-material-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.ee-material-current { margin: 4px 0 0; font-size: calc(10px * var(--ui-font-scale)); color: var(--muted); line-height: 1.5; }
+.ee-material-current strong { color: var(--text-2); }
+.ee-material-actions { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+.ee-inventory-status { font-size: calc(9px * var(--ui-font-scale)); color: var(--faint); }
+.ee-material-message { padding: 5px 8px; border-radius: 6px; background: rgba(90,162,255,0.08); color: var(--text-2); font-size: calc(9.5px * var(--ui-font-scale)); }
+.ee-material-warning { padding: 6px 8px; border-radius: 7px; background: rgba(240,197,107,0.08); border: 1px solid rgba(240,197,107,0.18); color: #f2d695; font-size: calc(9.5px * var(--ui-font-scale)); line-height: 1.5; }
+.ee-material-sections { display: flex; flex-direction: column; gap: 8px; }
+.ee-material-block { display: flex; flex-direction: column; gap: 5px; padding: 8px; border-radius: 8px; background: rgba(255,255,255,0.022); border: 1px solid rgba(255,255,255,0.045); }
+.ee-material-block-head { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; font-size: calc(10.5px * var(--ui-font-scale)); color: var(--text-2); }
+.ee-material-block-head small { flex-basis: 100%; font-size: calc(8.5px * var(--ui-font-scale)); color: var(--faint); }
+.ee-next-tag, .ee-done-tag { padding: 1px 6px; border-radius: 4px; font-size: calc(8.5px * var(--ui-font-scale)); font-weight: 600; }
+.ee-next-tag { background: rgba(90,162,255,0.13); color: #b9d8ff; }
+.ee-done-tag { background: rgba(74,222,128,0.12); color: #9be7b5; }
+.ee-material-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(205px, 1fr)); gap: 4px; }
+.ee-material-grid.compact { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); }
+.ee-material-item { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 5px 6px; border-radius: 7px; border: 1px solid rgba(255,255,255,0.05); background: rgba(255,255,255,0.025); }
+.ee-material-item.missing { border-color: rgba(255,107,107,0.22); background: rgba(255,107,107,0.045); }
+.ee-material-item.enough { border-color: rgba(74,222,128,0.18); }
+.ee-material-icon { width: 28px; height: 28px; border-radius: 5px; flex: none; }
+.ee-material-icon img { object-fit: contain; padding: 2px; }
+.ee-material-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.ee-material-info strong { font-size: calc(9.5px * var(--ui-font-scale)); color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ee-material-info span { font-size: calc(8.5px * var(--ui-font-scale)); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ee-material-item em { flex: none; font-style: normal; font-size: calc(8.5px * var(--ui-font-scale)); color: #ff9c9c; font-weight: 600; white-space: nowrap; }
+.ee-material-item em.ok { color: #9be7b5; }
+.ee-remaining-details { margin-top: 2px; border-top: 1px dashed rgba(255,255,255,0.07); padding-top: 5px; }
+.ee-remaining-details summary { cursor: pointer; font-size: calc(9.5px * var(--ui-font-scale)); color: #9fcbff; }
+.ee-remaining-list { display: flex; flex-direction: column; gap: 4px; margin: 5px 0 7px; }
+.ee-remaining-stage { display: flex; flex-direction: column; gap: 2px; padding: 4px 5px; border-radius: 6px; background: rgba(255,255,255,0.02); }
+.ee-remaining-stage strong { font-size: calc(9px * var(--ui-font-scale)); color: var(--text-2); }
+.ee-material-tags { display: flex; flex-wrap: wrap; gap: 3px; }
+.ee-material-tags span { padding: 1px 4px; border-radius: 3px; background: rgba(255,255,255,0.045); color: var(--muted); font-size: calc(8px * var(--ui-font-scale)); }
+.ee-aggregate-title { margin: 6px 0 4px; font-size: calc(9px * var(--ui-font-scale)); color: var(--muted); font-weight: 600; }
 @media (max-width: 1100px) {
   .character-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }

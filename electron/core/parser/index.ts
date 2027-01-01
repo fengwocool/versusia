@@ -15,7 +15,7 @@ import { GAME_HOSTS } from '../constants/game'
 import { normalizeDropQuestId, sendDrop } from '../drop'
 import { dungeon } from '../dungeon'
 import { party } from '../party'
-import { artifactList, artifactUsage, battleInfo, battleMemo, battleRecord, bossDropHistory, bossDropStats, buildQuestId, dailyCost, displayList, dungeonInfo, eventList, gachaInfo, gachaRecord, itemNames, joinedRaid, localJobAbility, localNpc, localSummonList, localWeaponList, notificationItem, notificationSetting, sampoInfo, sampoSetup, sentBossInfo, skipQuest, token, uploadBuildMemo, userInfo, weaponList } from '../state'
+import { artifactList, artifactUsage, battleInfo, battleMemo, battleRecord, bossDropHistory, bossDropStats, buildQuestId, dailyCost, displayList, dungeonInfo, eventList, gachaInfo, gachaRecord, itemNames, joinedRaid, localJobAbility, localMaterialList, localMaterialListUpdatedAt, localNpc, localSummonList, localWeaponList, notificationItem, notificationSetting, sampoInfo, sampoSetup, sentBossInfo, skipQuest, token, uploadBuildMemo, userInfo, weaponList } from '../state'
 import { formatFinishTime, formatRemainingTime, getBossImg, getOfficialUrl, imgSrcToKey, imgSrcToQuestImage, parseNumberLimit } from '../utils'
 import { getDisplayList } from './display'
 
@@ -164,6 +164,63 @@ export async function parse(parcel: unknown) {
 }
 
 /** 仅处理已经过 normalizeParserEvent 校验的事件。 */
+function parseMaterialInventoryPayload(raw: unknown) {
+  const items = new Map<string, number>()
+  const visited = new Set<object>()
+  const add = (idRaw: unknown, countRaw: unknown) => {
+    const id = Number(idRaw)
+    const digits = typeof countRaw === 'number' ? String(countRaw) : String(countRaw ?? '').replace(/,/g, '').trim()
+    const count = digits === '' ? NaN : Number(digits)
+    if (Number.isSafeInteger(id) && id > 0 && Number.isFinite(count) && count >= 0)
+      items.set(`10_${id}`, Math.floor(count))
+  }
+  const visit = (value: any, depth = 0) => {
+    if (!value || typeof value !== 'object' || depth > 8 || visited.has(value))
+      return
+    visited.add(value)
+    if (Array.isArray(value)) {
+      for (const entry of value)
+        visit(entry, depth + 1)
+      return
+    }
+    const entries = Object.entries(value)
+    const numericMap = entries.length > 0 && entries.every(([key]) => /^\d+$/.test(key))
+    if (numericMap) {
+      for (const [key, entry] of entries) {
+        if (typeof entry === 'number' || typeof entry === 'string') {
+          add(key, entry)
+        }
+        else if (entry && typeof entry === 'object') {
+          const nested = entry as any
+          const count = nested.number ?? nested.num ?? nested.count ?? nested.quantity ?? nested.item_num ?? nested.amount
+          if (count !== undefined)
+            add(key, count)
+          else
+            visit(entry, depth + 1)
+        }
+      }
+      return
+    }
+    const itemObj = value.item && typeof value.item === 'object'
+      ? value.item
+      : value.param && typeof value.param === 'object'
+        ? value.param
+        : value
+    const idRaw = itemObj.item_id ?? itemObj.article_id ?? itemObj.itemId ?? itemObj.articleId ?? itemObj.id ?? itemObj.param_id
+    const countRaw = itemObj.number ?? itemObj.num ?? itemObj.count ?? itemObj.quantity ?? itemObj.item_num ?? itemObj.amount ?? itemObj.total
+    if (idRaw !== undefined && countRaw !== undefined) {
+      add(idRaw, countRaw)
+      return
+    }
+    for (const entry of entries) {
+      if (entry[0] === 'item' || entry[0] === 'param' || (entry[1] && typeof entry[1] === 'object'))
+        visit(entry[1], depth + 1)
+    }
+  }
+  visit(raw)
+  return items
+}
+
 export function parseGameEvent(event: ParserEvent) {
   const { url, requestData, responseData } = event
   // 游戏请求中的 uid 属于当前玩家；在任何解析和自动上传之前处理换号。
@@ -177,6 +234,19 @@ export function parseGameEvent(event: ParserEvent) {
   const nextDisplayList = getDisplayList(responseData)
   if (nextDisplayList !== undefined)
     displayList.value = nextDisplayList
+
+  // 素材 / 道具库存：记录持有素材数量（item/article_list/页码）
+  if (/\/item\/article_list(?:\/|$)/.test(url) || url.includes('/item/article_list_by_filter_mode')) {
+    const items = parseMaterialInventoryPayload(responseData)
+    if (items.size) {
+      const mergeOnly = url.includes('article_list_by_filter_mode')
+      const next: Record<string, number> = mergeOnly ? { ...(localMaterialList.value || {}) } : {}
+      for (const [key, count] of items)
+        next[key] = count
+      localMaterialList.value = next
+      localMaterialListUpdatedAt.value = Date.now()
+    }
+  }
 
   // Dashboard 处理活动信息展示
   processEventData(url, responseData)

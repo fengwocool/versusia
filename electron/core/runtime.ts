@@ -1250,6 +1250,8 @@ export function getCoreViewSnapshot() {
   const snapshot = {
     generatedAt: Date.now(),
     itemNames: { ...(core.itemNames?.value || {}) },
+    materials: { ...(core.localMaterialList?.value || {}) },
+    materialsUpdatedAt: Number(core.localMaterialListUpdatedAt?.value) || 0,
     characters: characterList,
     weapons: weaponRecords,
     summons: summonRecords,
