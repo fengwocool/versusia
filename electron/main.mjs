@@ -5623,6 +5623,31 @@ function setupIpc() {
   })
 }
 
+function ensureToastShortcut() {
+  if (process.platform !== 'win32' || !app.isPackaged || screenshotDir)
+    return
+  try {
+    const startMenuDir = path.join(app.getPath('appData'), 'Microsoft', 'Windows', 'Start Menu', 'Programs')
+    fs.mkdirSync(startMenuDir, { recursive: true })
+    const shortcutPath = path.join(startMenuDir, `${APP_DISPLAY_NAME}.lnk`)
+    const appId = 'com.versusia.desktop.app'
+    const existed = fs.existsSync(shortcutPath)
+    const ok = shell.writeShortcutLink(shortcutPath, existed ? 'update' : 'create', {
+      target: process.execPath,
+      cwd: path.dirname(process.execPath),
+      description: `${APP_DISPLAY_NAME} · Versusia`,
+      icon: APP_ICON_PATH,
+      iconIndex: 0,
+      appUserModelId: appId,
+    })
+    if (!ok)
+      console.warn('[shortcut] 写入开始菜单快捷方式失败')
+  }
+  catch (error) {
+    console.warn('[shortcut] 准备通知快捷方式失败:', error?.message || error)
+  }
+}
+
 function getWindowIconImage() {
   let image = nativeImage.createFromPath(APP_WINDOW_ICON_PATH)
   if (image.isEmpty())
@@ -5968,6 +5993,7 @@ else {
       }
     }
 
+    ensureToastShortcut()
     setupIpc()
     createWindow()
     createAppTray()
