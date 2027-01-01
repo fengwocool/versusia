@@ -1,6 +1,6 @@
 {
   "name": "versusia-desktop",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "private": true,
   "description": "维萨西娅 · Granblue Fantasy 桌面助手（Windows / Electron）",
   "author": "维萨西娅",
@@ -10,6 +10,7 @@
     "build": "npm run build:renderer && npm run build:core",
     "build:renderer": "vite build",
     "build:core": "vite build --config vite.core.config.mjs",
+    "test": "node --test tests/",
     "start": "npm run build && electron .",
     "demo": "npm run build && electron . --demo",
     "electron": "electron .",

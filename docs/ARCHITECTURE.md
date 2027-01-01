@@ -63,11 +63,12 @@
 ### 游戏接口采集补充
 
 - 养成列表 / 详情：`/npc/list/*`、`/npc/npc/*`、`/npczenith/content/index`、`/npczenith/bonus_list/*`、`/weapon/list/*`、`/summon/list/*`
-- 角色技能：解析 `ability[1..4]` 时将 `is_available` 等原始字段保留到 `rawFields`，运行时快照输出 `learned` 供渲染层判断未学习技能并灰显
-- 角色状态：运行时快照输出 `evolution`、`domainLevel`、`polarisLevel` 等字段；终突按 `evolution >= 5`（5★最终上限解放）判断
-- 素材库存：`/item/article_list/{page}`、`/item/article_list_by_filter_mode`，主进程在游戏视口内按需刷新并写入 `core:localMaterialList`
-- 十贤者至贤之领域：`/rest/npcevoker/evoker_list/{角色ID}/1`，解析 `is_open` 节点与 `requirement_title_level` 写入 `domainLevel`
-- 十天众极星之光迹：`/rest/npcnumbers/numbers_list/{角色ID}`，读取 `requirement_title_level` 写入 `polarisLevel`
+- 角色技能：解析 `ability[1..4]` 时保留 `slot` 与 `rawFields`；运行时快照通过 `shared/game-progress.mjs` 统一归一化 `learned`（`true` / `false` / 未知 `null`，未知值保留原始字段），未学习技能在渲染层灰显，第 4 技能未学习时 `4技能解放` 阶段不视为完成
+- 角色状态：运行时快照输出 `evolution`、`domainLevel`、`polarisLevel` 等字段；终突优先按 `evolution >= 5`（5★最终上限解放）判断，旧快照缺少 `evolution` 时回退为 `isAugment && level >= 100`
+- 素材库存：`/item/article_list/{page}`、`/item/article_list_by_filter_mode`；`page=1` 作为刷新起点重置库存，后续页与筛选接口在既有库存上合并；自动刷新按响应中的总页数从第 1 页顺序拉取并合并，无法确认总页数时只拉第 1 页，用户后续触发的分页响应仍会合并写入 `core:localMaterialList`
+- 十贤者至贤之领域：`/rest/npcevoker/evoker_list/{角色ID}/1`，兼容顶层 / `option.evoker` / `data.evoker` 响应；`domainLevel` 只按已知阶段容器的 `is_open` 节点计算，`requirement_title_level` 仅写入 `domainRequirementLevel`；异常或缺字段时保留旧值并记录告警
+- 十天众极星之光迹：`/rest/npcnumbers/numbers_list/{角色ID}`，自动读取按 `masterId` → `paramId` 回退并校验响应结构；`requirement_title_level` / `level` 缺失或非法时保留旧值并记录告警
+- 进度未知状态：运行时快照对未读取的 `domainLevel` / `polarisLevel` 输出 `null`，渲染层恢复「进度未读取，按未完成计算」提示，不再硬编码为已知 0
 
 ### 持久化键
 

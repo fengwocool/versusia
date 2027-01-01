@@ -10,7 +10,7 @@ npm run pack
 产物：
 
 ```text
-release/Versusia-0.2.0-win-x64-setup.exe
+release/Versusia-0.2.1-win-x64-setup.exe
 ```
 
 项目仅保留当前版本的安装包，不提交 `release/` 目录到 Git。未配置代码签名时 Windows SmartScreen 可能提示未知发布者。
@@ -20,7 +20,7 @@ release/Versusia-0.2.0-win-x64-setup.exe
 ```bash
 git init
 git add .
-git commit -m "release: 维萨西娅 0.2.0"
+git commit -m "release: 维萨西娅 0.2.1"
 git branch -M main
 git remote add origin https://github.com/<your-name>/<repo>.git
 git push -u origin main
@@ -30,8 +30,8 @@ git push -u origin main
 
 ## 发布 GitHub Release
 
-1. 推送版本标签（如 `0.2.0`），GitHub Actions 会自动构建安装包、创建或更新对应 Release
-2. 也可在 GitHub 仓库手动创建 Release，Tag 使用版本号，并上传 `release/Versusia-0.2.0-win-x64-setup.exe`
+1. 推送版本标签（如 `0.2.1`），GitHub Actions 会自动构建安装包、创建或更新对应 Release
+2. 也可在 GitHub 仓库手动创建 Release，Tag 使用版本号，并上传 `release/Versusia-0.2.1-win-x64-setup.exe`
 3. 应用内更新检测默认使用 `fengwocool/versusia`，仓库根目录维护 `changelog.json`；如需更换发布仓库，可在「设置 → 脚本与关于 → 关于与更新」修改
 4. 更新资产名称需与 `electron/update.mjs` 中的规则一致：
    - Windows：`Versusia-<version>-win-x64-setup.exe`

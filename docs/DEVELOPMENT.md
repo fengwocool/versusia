@@ -11,6 +11,7 @@
 ```bash
 npm install
 npm run build          # 构建渲染层与核心解析器
+npm test               # 运行 tests/ 下全部单元测试与回归用例（node:test）
 npm run start          # 构建后启动真实游戏模式
 npm run demo           # 构建后启动本地演示模式
 npm run electron       # 直接启动已构建版本
@@ -67,6 +68,8 @@ node_modules/electron/dist/electron.exe scripts/generate-icon.mjs
 - `src/i18n/wiki/`：Wiki 派生数据（角色、武器、召唤石、素材目录、评分）
 - `assets/`：应用图标
 - `build/`：NSIS 自定义安装脚本
+- `shared/`：主进程 / 核心解析器 / 渲染层共用的纯逻辑（技能学习状态、素材分页合并、领域 / 极星解析）
+- `tests/`：基于 `node --test` 的单元测试与回归用例（fixture 内联在测试文件中）
 - `docs/`：用户文档、架构文档、发布文档与截图
 - `scripts/`：构建辅助与 Wiki 同步脚本
 

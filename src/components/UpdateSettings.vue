@@ -3,7 +3,7 @@ import { onMounted, ref } from 'vue'
 import AppIcon from './AppIcon.vue'
 
 const props = defineProps({
-  appVersion: { type: String, default: '0.2.0' },
+  appVersion: { type: String, default: '0.2.1' },
 })
 
 const checking = ref(false)

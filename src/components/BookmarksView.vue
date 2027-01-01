@@ -253,7 +253,10 @@ async function openBookmark(bookmark, mode = 'active') {
     setMessage(result?.error || '打开书签失败', true)
     return
   }
-  setMessage(mode === 'window' ? `已在新窗口打开：${bookmark.title}` : `已在当前窗格打开：${bookmark.title}`)
+  if (result.mode === 'external')
+    setMessage(`已在系统浏览器打开：${bookmark.title}`)
+  else
+    setMessage(mode === 'window' ? `已在新窗口打开：${bookmark.title}` : `已在当前窗格打开：${bookmark.title}`)
 }
 
 async function addFolder() {

@@ -17,6 +17,7 @@ import { dungeon } from '../dungeon'
 import { party } from '../party'
 import { artifactList, artifactUsage, battleInfo, battleMemo, battleRecord, bossDropHistory, bossDropStats, buildQuestId, dailyCost, displayList, dungeonInfo, eventList, gachaInfo, gachaRecord, itemNames, joinedRaid, localJobAbility, localMaterialList, localMaterialListUpdatedAt, localNpc, localSummonList, localWeaponList, notificationItem, notificationSetting, sampoInfo, sampoSetup, sentBossInfo, skipQuest, token, uploadBuildMemo, userInfo, weaponList } from '../state'
 import { formatFinishTime, formatRemainingTime, getBossImg, getOfficialUrl, imgSrcToKey, imgSrcToQuestImage, parseNumberLimit } from '../utils'
+import { extractEvokerRoot, getMaterialInventoryPage, mergeMaterialInventoryPage, parseEvokerDomainPayload, parseMaterialInventoryPayload, parsePolarisLevelPayload } from '../../../shared/game-progress.mjs'
 import { getDisplayList } from './display'
 
 function readProfileGuildName($: CheerioAPI): string | null {
@@ -163,64 +164,6 @@ export async function parse(parcel: unknown) {
     parseGameEvent(event)
 }
 
-/** 仅处理已经过 normalizeParserEvent 校验的事件。 */
-function parseMaterialInventoryPayload(raw: unknown) {
-  const items = new Map<string, number>()
-  const visited = new Set<object>()
-  const add = (idRaw: unknown, countRaw: unknown) => {
-    const id = Number(idRaw)
-    const digits = typeof countRaw === 'number' ? String(countRaw) : String(countRaw ?? '').replace(/,/g, '').trim()
-    const count = digits === '' ? NaN : Number(digits)
-    if (Number.isSafeInteger(id) && id > 0 && Number.isFinite(count) && count >= 0)
-      items.set(`10_${id}`, Math.floor(count))
-  }
-  const visit = (value: any, depth = 0) => {
-    if (!value || typeof value !== 'object' || depth > 8 || visited.has(value))
-      return
-    visited.add(value)
-    if (Array.isArray(value)) {
-      for (const entry of value)
-        visit(entry, depth + 1)
-      return
-    }
-    const entries = Object.entries(value)
-    const numericMap = entries.length > 0 && entries.every(([key]) => /^\d+$/.test(key))
-    if (numericMap) {
-      for (const [key, entry] of entries) {
-        if (typeof entry === 'number' || typeof entry === 'string') {
-          add(key, entry)
-        }
-        else if (entry && typeof entry === 'object') {
-          const nested = entry as any
-          const count = nested.number ?? nested.num ?? nested.count ?? nested.quantity ?? nested.item_num ?? nested.amount
-          if (count !== undefined)
-            add(key, count)
-          else
-            visit(entry, depth + 1)
-        }
-      }
-      return
-    }
-    const itemObj = value.item && typeof value.item === 'object'
-      ? value.item
-      : value.param && typeof value.param === 'object'
-        ? value.param
-        : value
-    const idRaw = itemObj.item_id ?? itemObj.article_id ?? itemObj.itemId ?? itemObj.articleId ?? itemObj.id ?? itemObj.param_id
-    const countRaw = itemObj.number ?? itemObj.num ?? itemObj.count ?? itemObj.quantity ?? itemObj.item_num ?? itemObj.amount ?? itemObj.total
-    if (idRaw !== undefined && countRaw !== undefined) {
-      add(idRaw, countRaw)
-      return
-    }
-    for (const entry of entries) {
-      if (entry[0] === 'item' || entry[0] === 'param' || (entry[1] && typeof entry[1] === 'object'))
-        visit(entry[1], depth + 1)
-    }
-  }
-  visit(raw)
-  return items
-}
-
 export function parseGameEvent(event: ParserEvent) {
   const { url, requestData, responseData } = event
   // 游戏请求中的 uid 属于当前玩家；在任何解析和自动上传之前处理换号。
@@ -235,88 +178,64 @@ export function parseGameEvent(event: ParserEvent) {
   if (nextDisplayList !== undefined)
     displayList.value = nextDisplayList
 
-  // 素材 / 道具库存：记录持有素材数量（item/article_list/页码）
+  // 素材 / 道具库存：page=1 重置后写入，后续页 / 筛选模式在既有库存上合并。
   if (/\/item\/article_list(?:\/|$)/.test(url) || url.includes('/item/article_list_by_filter_mode')) {
     const items = parseMaterialInventoryPayload(responseData)
     if (items.size) {
-      const mergeOnly = url.includes('article_list_by_filter_mode')
-      const next: Record<string, number> = mergeOnly ? { ...(localMaterialList.value || {}) } : {}
-      for (const [key, count] of items)
-        next[key] = count
-      localMaterialList.value = next
+      const page = getMaterialInventoryPage(url)
+      const reset = page === 1 && !url.includes('article_list_by_filter_mode')
+      localMaterialList.value = mergeMaterialInventoryPage(localMaterialList.value, items, { reset }) as Record<string, number>
       localMaterialListUpdatedAt.value = Date.now()
     }
   }
 
-  // 十贤者至贤之领域：记录已解锁领域等级
+  // 十贤者至贤之领域：领域等级只由 is_open 阶段节点计算，缺少目标字段时保留旧值并告警。
   if (/\/rest\/npcevoker\/evoker_list\/\d+/.test(url)) {
-    const evokerRoot = responseData?.evoker ?? responseData?.option?.evoker ?? responseData?.data?.evoker ?? responseData
-    let openCount = 0
-    let nodeCount = 0
-    const visited = new Set<object>()
-    const scanNodes = (value: any, depth = 0) => {
-      if (!value || typeof value !== 'object' || depth > 6 || visited.has(value))
-        return
-      visited.add(value)
-      if (Array.isArray(value)) {
-        for (const entry of value)
-          scanNodes(entry, depth + 1)
-        return
-      }
-      if (Object.prototype.hasOwnProperty.call(value, 'is_open')) {
-        nodeCount += 1
-        if (value.is_open === true || Number(value.is_open) === 1)
-          openCount += 1
-        return
-      }
-      for (const [key, entry] of Object.entries(value)) {
-        if (key === 'param' || key === 'support_ability')
-          continue
-        if (entry && typeof entry === 'object')
-          scanNodes(entry, depth + 1)
-      }
-    }
-    scanNodes(evokerRoot)
-    const evokerParam = (evokerRoot && typeof evokerRoot === 'object' && !Array.isArray(evokerRoot))
-      ? (evokerRoot.param && typeof evokerRoot.param === 'object' ? evokerRoot.param : {})
-      : {}
-    const paramId = Number(evokerParam.npc_id ?? evokerParam.id ?? 0)
-    const masterId = Number(evokerParam.npc_master_id ?? evokerParam.master_id ?? 0)
-    const urlId = Number(String(url).match(/evoker_list\/(\d+)/)?.[1] || 0)
-    const targets = localNpc.value.filter((npc) => {
-      if (urlId && (npc.masterId === urlId || npc.paramId === urlId))
-        return true
-      if (paramId && npc.paramId === paramId)
-        return true
-      if (masterId && npc.masterId === masterId)
-        return true
-      return false
-    })
-    const requirementLevel = Number(responseData?.requirement_title_level ?? responseData?.option?.requirement_title_level)
-    const domainLevel = Number.isFinite(requirementLevel) && requirementLevel > 0
-      ? Math.min(4, Math.max(0, requirementLevel))
-      : (nodeCount > 0 ? Math.min(4, openCount) : 0)
-    for (const target of targets) {
-      ;(party as any).mergeLocalNpc({
-        paramId: target.paramId,
-        domainLevel,
-        domainRequirementLevel: Number.isFinite(requirementLevel) ? requirementLevel : 0,
+    const parsed = parseEvokerDomainPayload(responseData)
+    if (parsed.warnings.length)
+      console.warn('[parser] 至贤领域:', parsed.warnings.join('；'))
+    if (parsed.domainLevel !== null || parsed.requirementTitleLevel !== null) {
+      const evokerRoot = extractEvokerRoot(responseData)
+      const evokerParam = (evokerRoot && typeof evokerRoot === 'object' && !Array.isArray(evokerRoot))
+        ? (evokerRoot.param && typeof evokerRoot.param === 'object' ? evokerRoot.param : {})
+        : {}
+      const paramId = Number(evokerParam.npc_id ?? evokerParam.id ?? 0)
+      const masterId = Number(evokerParam.npc_master_id ?? evokerParam.master_id ?? 0)
+      const urlId = Number(String(url).match(/evoker_list\/(\d+)/)?.[1] || 0)
+      const targets = localNpc.value.filter((npc) => {
+        if (urlId && (npc.masterId === urlId || npc.paramId === urlId))
+          return true
+        if (paramId && npc.paramId === paramId)
+          return true
+        if (masterId && npc.masterId === masterId)
+          return true
+        return false
       })
+      for (const target of targets) {
+        ;(party as any).mergeLocalNpc({
+          paramId: target.paramId,
+          ...(parsed.domainLevel !== null ? { domainLevel: parsed.domainLevel } : {}),
+          ...(parsed.requirementTitleLevel !== null ? { domainRequirementLevel: parsed.requirementTitleLevel } : {}),
+        })
+      }
     }
   }
 
-  // 十天众极星之光迹：记录当前等级
+  // 十天众极星之光迹：校验目标字段后更新；异常 / 缺字段时保留旧值并告警。
   if (/\/rest\/npcnumbers\/numbers_list\/\d+/.test(url)) {
-    const raw = responseData?.option && typeof responseData.option === 'object' ? responseData.option : responseData
-    const rawLevel = Number(raw?.requirement_title_level ?? raw?.level ?? NaN)
-    const polarisLevel = Number.isFinite(rawLevel) ? Math.max(0, Math.min(5, rawLevel)) : 0
-    const urlId = Number(String(url).match(/numbers_list\/(\d+)/)?.[1] || 0)
-    const targets = localNpc.value.filter(npc => npc.masterId === urlId || npc.paramId === urlId)
-    for (const target of targets) {
-      ;(party as any).mergeLocalNpc({
-        paramId: target.paramId,
-        polarisLevel,
-      })
+    const parsed = parsePolarisLevelPayload(responseData)
+    if (!parsed.recognized) {
+      console.warn('[parser] 极星之光迹响应缺少有效等级字段，保留既有进度:', url)
+    }
+    else {
+      const urlId = Number(String(url).match(/numbers_list\/(\d+)/)?.[1] || 0)
+      const targets = localNpc.value.filter(npc => npc.masterId === urlId || npc.paramId === urlId)
+      for (const target of targets) {
+        ;(party as any).mergeLocalNpc({
+          paramId: target.paramId,
+          polarisLevel: parsed.level,
+        })
+      }
     }
   }
 
@@ -973,6 +892,7 @@ export function parseGameEvent(event: ParserEvent) {
             rawFields[key] = value
         }
         npcInfo.ability!.push({
+          slot: i,
           iconType: currentAbility.icon_type,
           fa: !!currentAbility.user_full_auto_setting_flag,
           name: currentAbility.name || '',

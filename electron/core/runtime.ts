@@ -13,6 +13,7 @@ import { getArtifactSkillName, isArtifactUnnecessary } from './artifact'
 import { artifactSkillList } from './constants/artifact'
 import { buildDungeonRoutePlan, getDungeonNodeIconPath, getDungeonNodeSummary, getDungeonStatusSummary } from './dungeon'
 import { DUNGEON_MAP_HEIGHT, DUNGEON_MAP_WIDTH, DUNGEON_NODE_TYPE, DUNGEON_NORMAL_NODE_LIST, DUNGEON_SPECIAL_NODE_LIST } from './constants/dungeon'
+import { resolveAbilityLearned, toKnownProgressLevel } from '../../shared/game-progress.mjs'
 
 interface CoreRuntimeOptions {
   storage: any
@@ -1112,8 +1113,8 @@ export function getCoreViewSnapshot() {
     maxEvolutionLevel: Number.isFinite(Number(npc?.maxEvolutionLevel)) ? Number(npc.maxEvolutionLevel) : null,
     releaseMaxEvolutionLevel: Number.isFinite(Number(npc?.releaseMaxEvolutionLevel)) ? Number(npc.releaseMaxEvolutionLevel) : null,
     phase: Number.isFinite(Number(npc?.phase)) ? Number(npc.phase) : null,
-    domainLevel: Number(npc?.domainLevel) || 0,
-    polarisLevel: Number(npc?.polarisLevel) || 0,
+    domainLevel: toKnownProgressLevel(npc?.domainLevel),
+    polarisLevel: toKnownProgressLevel(npc?.polarisLevel),
     rarity: Number.isFinite(Number(npc?.rarity)) ? Number(npc.rarity) : null,
     quality: Number.isFinite(Number(npc?.quality)) ? Number(npc.quality) : null,
     lbClass: Number.isFinite(Number(npc?.lbClass)) ? Number(npc.lbClass) : null,
@@ -1155,22 +1156,25 @@ export function getCoreViewSnapshot() {
       description: String(npc.specialSkill.description || ''),
       recast: String(npc.specialSkill.recast || ''),
     } : null,
-    ability: Array.isArray(npc?.ability) ? npc.ability.filter((item: any) => item && typeof item === 'object').map((ability: any) => ({
-      name: String(ability?.name || ''),
-      description: String(ability?.description || ''),
-      cooldown: ability?.cooldown == null ? '' : String(ability.cooldown),
-      actionId: String(ability?.actionId || ''),
-      iconId: String(ability?.iconId || ability?.rawFields?.class_name || ability?.rawFields?.class_name || ability?.rawFields?.class_name || ''),
-      iconType: String(ability?.iconType || ''),
-      fa: Boolean(ability?.fa),
-      learned: (() => {
-        const raw = ability?.rawFields && typeof ability.rawFields === 'object' ? ability.rawFields : {}
-        const value = ability?.learned ?? ability?.isLearned ?? ability?.is_learned ?? raw.is_available ?? raw.is_learned ?? raw.learned
-        if (value === undefined || value === null || value === '')
-          return true
-        return value !== false && value !== 0 && value !== '0' && value !== 'false'
-      })(),
-    })) : [],
+    ability: Array.isArray(npc?.ability) ? npc.ability.filter((item: any) => item && typeof item === 'object').map((ability: any, index: number) => {
+      const learned = resolveAbilityLearned(ability)
+      const rawSlot = Number(ability?.slot)
+      const learnedRaw = typeof learned.raw === 'string' || typeof learned.raw === 'number' || typeof learned.raw === 'boolean'
+        ? learned.raw
+        : undefined
+      return {
+        slot: Number.isInteger(rawSlot) && rawSlot > 0 ? rawSlot : index + 1,
+        name: String(ability?.name || ''),
+        description: String(ability?.description || ''),
+        cooldown: ability?.cooldown == null ? '' : String(ability.cooldown),
+        actionId: String(ability?.actionId || ''),
+        iconId: String(ability?.iconId || ability?.rawFields?.class_name || ''),
+        iconType: String(ability?.iconType || ''),
+        fa: Boolean(ability?.fa),
+        learned: learned.learned,
+        ...(learned.raw !== undefined ? { learnedRaw } : {}),
+      }
+    }) : [],
     lbNodes: Array.isArray(npc?.lbNodes) ? npc.lbNodes.map((node: any) => ({
       id: String(node?.id || ''),
       name: String(node?.name || ''),

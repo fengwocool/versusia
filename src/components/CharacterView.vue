@@ -11,6 +11,7 @@ import { CHARACTER_RATINGS, CHARACTER_RATINGS_BY_NAME } from '../i18n/wiki/chara
 import { CHARACTER_META } from '../i18n/wiki/characters-meta'
 import { ETERNAL_EVOKER_MATERIALS } from '../i18n/wiki/eternal-evoker-materials'
 import { formatNumber } from '../utils'
+import { isMaterialSectionProgressUnknown, isMaterialStageDone, normalizeAbilityLearned } from '../../shared/game-progress.mjs'
 
 const props = defineProps({
   state: { type: Object, required: true },
@@ -336,20 +337,8 @@ function materialImageUrl(material) {
   return officialUrl(`/sp/assets/${material.imgId}.jpg`)
 }
 
-function isMaterialStageDone(character, stage) {
-  if (!character || character.owned === false)
-    return false
-  if (stage.kind === 'star')
-    return Number(character.evolution || 0) >= Number(stage.target || 0)
-  if (stage.kind === 'skill4')
-    return (Array.isArray(character.ability) && character.ability.length >= 4) || Number(character.level || 0) >= 80
-  if (stage.kind === 'transcendence')
-    return Number(character.level || 0) >= Number(stage.targetLevel || stage.target || 9999)
-  if (stage.kind === 'domain')
-    return Number(character.domainLevel || 0) >= Number(stage.target || 0)
-  if (stage.kind === 'polaris')
-    return Number(character.polarisLevel || 0) >= Number(stage.target || 0)
-  return false
+function materialStageDone(character, stage) {
+  return isMaterialStageDone(character, stage)
 }
 
 function charMaterialPlan(character) {
@@ -359,7 +348,7 @@ function charMaterialPlan(character) {
   const inventory = materialInventory.value || {}
   const sections = def.sections.map((section) => {
     const stages = section.stages.map((stage) => {
-      const done = isMaterialStageDone(character, stage)
+      const done = materialStageDone(character, stage)
       const materials = stage.materials.map((material) => {
         const currency = material.key === 'currency:rupee'
         const owned = currency ? null : (Number(inventory[material.key]) || 0)
@@ -391,7 +380,7 @@ function charMaterialPlan(character) {
       next,
       aggregate,
       allDone: remaining.length === 0,
-      progressUnknown: false,
+      progressUnknown: isMaterialSectionProgressUnknown(character, section),
     }
   })
   return sections
@@ -646,13 +635,7 @@ function isFinalUncap(character) {
 }
 
 function isAbilityLearned(ability) {
-  if (!ability)
-    return true
-  const raw = ability.rawFields || {}
-  const value = ability.learned ?? ability.isLearned ?? ability.is_learned ?? raw.is_available ?? raw.is_learned ?? raw.learned
-  if (value === undefined || value === null || value === '')
-    return true
-  return value !== false && value !== 0 && value !== '0' && value !== 'false'
+  return normalizeAbilityLearned(ability)
 }
 
 function characterSpecialSkill(character) {
@@ -1302,7 +1285,7 @@ onBeforeUnmount(() => {
                   class="ability-skill-row"
                 >
                   <span class="ability-skill-color" :style="{ background: getGbfSkillColor(ability) }" />
-                  <div class="ability-skill-icon" :class="{ unlearned: !isAbilityLearned(ability) }">
+                  <div class="ability-skill-icon" :class="{ unlearned: isAbilityLearned(ability) === false }">
                     <AppIcon name="bolt" :size="16" />
                     <img v-if="abilityIconUrl(ability)" :src="abilityIconUrl(ability)" alt="" draggable="false" @error="hideBroken">
                   </div>
@@ -1429,8 +1412,6 @@ onBeforeUnmount(() => {
 .character-portrait img { position: relative; z-index: 1; width: 100%; height: 100%; object-fit: cover; }
 .character-portrait > svg { position: absolute; z-index: 0; opacity: 0.45; }
 .character-portrait .augment-tag { position: absolute; z-index: 3; left: 4px; top: 4px; padding: 1px 5px; border-radius: 4px; background: rgba(240,197,107,0.9); color: #1a1305; font-size: calc(8px * var(--ui-font-scale)); font-weight: 700; }
-.character-portrait .attr-badge { position: absolute; z-index: 3; right: 4px; bottom: 4px; width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; font-size: calc(9px * var(--ui-font-scale)); font-weight: 700; color: #fff; box-shadow: 0 2px 8px rgba(0,0,0,0.4); }
-.attr-1 { background: #d94848; } .attr-2 { background: #367fd1; } .attr-3 { background: #b9852d; } .attr-4 { background: #2f9e62; } .attr-5 { background: #c7aa2f; } .attr-6 { background: #7c5bd6; }
 .character-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
 .character-title { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
 .character-name-wrap { min-width: 0; display: flex; flex-direction: column; gap: 2px; }

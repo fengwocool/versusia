@@ -16,6 +16,7 @@ import { generateDiagnosticsReport } from './diagnostics.mjs'
 import { APP_DISPLAY_NAME, prepareUserDataDirectory } from './branding.mjs'
 import { CHARACTER_RATINGS_SYNC_INTERVAL_MS, fetchGamewithCharacterRatings, fetchGamewithSummonRatings } from './character-ratings.mjs'
 import { fetchHuijiDatabaseSnapshot } from './wiki-database.mjs'
+import { extractEvokerRoot, getMaterialInventoryTotalPages, parseEvokerDomainPayload, parsePolarisLevelPayload } from '../shared/game-progress.mjs'
 
 const __filename = fileURLToPath(import.meta.url)
 const __dirname = path.dirname(__filename)
@@ -1047,6 +1048,8 @@ function openBookmarkWindow(url, title = '') {
   win.webContents.setWindowOpenHandler(({ url: targetUrl }) => {
     try {
       const target = new URL(targetUrl)
+      if (!['http:', 'https:'].includes(target.protocol))
+        return { action: 'deny' }
       if (shouldOpenInEmbeddedPopup(target.hostname)) {
         return {
           action: 'allow',
@@ -1070,6 +1073,8 @@ function openBookmarkWindow(url, title = '') {
     catch {}
     return { action: 'deny' }
   })
+  guardGameNavigation(win.webContents)
+  win.webContents.on('did-create-window', attachChildWindowGuard)
   win.loadURL(url).catch((error) => console.warn('[bookmark] 窗口加载失败:', error?.message || error))
   return win
 }
@@ -2044,16 +2049,25 @@ async function fetchEvokerDomainLevelsFromGame(wc) {
             const response = await fetch('/rest/npcevoker/evoker_list/' + id + '/1', { headers, credentials: 'same-origin' })
             if (!response.ok) continue
             const data = await response.json()
-            if (data && data.evoker) {
-              out.push({ usedId: id, paramId: evoker.paramId, data })
-              break
-            }
+            out.push({ usedId: id, paramId: evoker.paramId, masterId: evoker.masterId, data })
           } catch {}
         }
       }
       return out
     })()`).catch(() => [])
+    const processed = new Set()
     for (const item of Array.isArray(results) ? results : []) {
+      const key = item.paramId || item.masterId || item.usedId
+      if (processed.has(key))
+        continue
+      if (!extractEvokerRoot(item.data))
+        continue
+      const parsed = parseEvokerDomainPayload(item.data)
+      if (parsed.warnings.length)
+        console.warn('[materials] 至贤领域响应校验:', parsed.warnings.join('；'))
+      if (parsed.domainLevel === null && parsed.requirementTitleLevel === null)
+        continue
+      processed.add(key)
       processCoreCapture({
         url: `https://game.granbluefantasy.jp/rest/npcevoker/evoker_list/${item.usedId}/1`,
         requestData: null,
@@ -2073,8 +2087,8 @@ async function fetchEternalPolarisLevelsFromGame(wc) {
   try { snapshot = getCoreViewSnapshot() } catch {}
   const eternals = (snapshot?.characters || [])
     .filter(character => /^304003\d000$/.test(String(character.masterId || '')))
-    .map(character => Number(character.masterId))
-    .filter(Boolean)
+    .map(character => ({ masterId: Number(character.masterId), paramId: Number(character.paramId) }))
+    .filter(character => Number.isSafeInteger(character.masterId) && character.masterId > 0)
   if (!eternals.length)
     return
   const results = await wc.executeJavaScript(`(async () => {
@@ -2084,19 +2098,33 @@ async function fetchEternalPolarisLevelsFromGame(wc) {
     const headers = { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json, text/javascript, */*; q=0.01' }
     if (version) headers['X-VERSION'] = String(version)
     const out = []
-    for (const id of eternals) {
-      try {
-        const response = await fetch('/rest/npcnumbers/numbers_list/' + id, { headers, credentials: 'same-origin' })
-        if (!response.ok) continue
-        const data = await response.json()
-        out.push({ id, data })
-      } catch {}
+    for (const eternal of eternals) {
+      const candidates = [eternal.masterId, eternal.paramId].filter(Boolean)
+      for (const id of candidates) {
+        try {
+          const response = await fetch('/rest/npcnumbers/numbers_list/' + id, { headers, credentials: 'same-origin' })
+          if (!response.ok) continue
+          const data = await response.json()
+          out.push({ usedId: id, masterId: eternal.masterId, paramId: eternal.paramId, data })
+        } catch {}
+      }
     }
     return out
   })()`).catch(() => [])
+  const processed = new Set()
   for (const item of Array.isArray(results) ? results : []) {
+    const key = item.masterId || item.paramId || item.usedId
+    if (processed.has(key))
+      continue
+    const parsed = parsePolarisLevelPayload(item.data)
+    if (!parsed.recognized) {
+      if (parsed.hasLevelField)
+        console.warn('[materials] 极星响应字段无效，保留既有进度:', item.usedId)
+      continue
+    }
+    processed.add(key)
     processCoreCapture({
-      url: `https://game.granbluefantasy.jp/rest/npcnumbers/numbers_list/${item.id}`,
+      url: `https://game.granbluefantasy.jp/rest/npcnumbers/numbers_list/${item.usedId}`,
       requestData: null,
       responseData: item.data,
     })
@@ -2148,11 +2176,44 @@ async function fetchMaterialInventoryFromGame(slot = null) {
       return { ok: false, error: result?.error || `读取素材库存失败（HTTP ${result?.status ?? 0}）` }
     }
     try {
+      // page=1 作为刷新起点重置库存，再按响应中的总页数顺序拉取并合并后续页。
       processCoreCapture({
         url: 'https://game.granbluefantasy.jp/item/article_list/1',
         requestData: null,
         responseData: result.data,
       })
+      const totalPages = getMaterialInventoryTotalPages(result.data)
+      if (totalPages > 1) {
+        const rest = await wc.executeJavaScript(`(async () => {
+          const props = document.querySelector('#server-props')
+          const version = props ? JSON.parse(props.textContent || '{}').version || '' : ''
+          const headers = { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json, text/javascript, */*; q=0.01' }
+          if (version) headers['X-VERSION'] = String(version)
+          const out = []
+          for (let page = 2; page <= ${totalPages}; page++) {
+            try {
+              const response = await fetch('/item/article_list/' + page, { headers, credentials: 'same-origin' })
+              if (!response.ok) continue
+              const text = await response.text()
+              if (text.includes('require_auth')) continue
+              let data = null
+              try { data = JSON.parse(text) } catch {}
+              if (data) out.push({ page, data })
+            } catch {}
+          }
+          return out
+        })()`).catch(() => [])
+        const pages = (Array.isArray(rest) ? rest : [])
+          .filter(item => item && Number.isInteger(item.page) && item.page >= 2 && item.data)
+          .sort((a, b) => a.page - b.page)
+        for (const item of pages) {
+          processCoreCapture({
+            url: `https://game.granbluefantasy.jp/item/article_list/${item.page}`,
+            requestData: null,
+            responseData: item.data,
+          })
+        }
+      }
       const snapshot = getCoreViewSnapshot()
       const count = snapshot?.materials ? Object.keys(snapshot.materials).length : 0
       try {
@@ -3397,6 +3458,8 @@ function normalizeQuickUrl(value) {
     const url = new URL(raw)
     if (url.protocol !== 'http:' && url.protocol !== 'https:')
       return ''
+    if (url.username || url.password)
+      return ''
     return url.href
   }
   catch {
@@ -3404,12 +3467,65 @@ function normalizeQuickUrl(value) {
       const url = new URL(`https://${raw}`)
       if (url.protocol !== 'http:' && url.protocol !== 'https:')
         return ''
+      if (url.username || url.password)
+        return ''
       return url.href
     }
     catch {
       return ''
     }
   }
+}
+
+function classifyNavigationUrl(value) {
+  const url = normalizeQuickUrl(value)
+  if (!url)
+    return { kind: 'invalid', url: '' }
+  try {
+    const target = new URL(url)
+    if (!['http:', 'https:'].includes(target.protocol) || target.username || target.password)
+      return { kind: 'invalid', url: '' }
+    if (isAllowedHost(target.hostname))
+      return { kind: 'internal', url: target.href }
+    return { kind: 'external', url: target.href }
+  }
+  catch {
+    return { kind: 'invalid', url: '' }
+  }
+}
+
+function openExternalUrl(url) {
+  try {
+    shell.openExternal(url).catch(() => {})
+    return true
+  }
+  catch {
+    return false
+  }
+}
+
+function guardGameNavigation(wc) {
+  const guard = (event, url) => {
+    const target = classifyNavigationUrl(url)
+    if (target.kind === 'internal')
+      return
+    event.preventDefault()
+    if (target.kind === 'external')
+      openExternalUrl(target.url)
+  }
+  wc.on('will-navigate', guard)
+  wc.on('will-redirect', guard)
+}
+
+function attachChildWindowGuard(child) {
+  try {
+    const childWc = child?.webContents
+    if (!childWc || childWc.isDestroyed?.())
+      return
+    guardGameNavigation(childWc)
+    childWc.on('did-create-window', attachChildWindowGuard)
+  }
+  catch {}
 }
 
 function isSlotEnabled(slot) {
@@ -3527,14 +3643,16 @@ function toggleBossKey() {
 }
 
 function openQuickAccess() {
-  const url = normalizeQuickUrl(currentQuickUrl)
-  if (!url)
+  const target = classifyNavigationUrl(currentQuickUrl)
+  if (target.kind === 'invalid')
     return false
+  if (target.kind === 'external')
+    return openExternalUrl(target.url)
   const view = getGameView(activeGameSlot)
   if (!view || view.webContents.isDestroyed())
     return false
   try {
-    view.webContents.loadURL(url).catch(() => {})
+    view.webContents.loadURL(target.url).catch(() => {})
     return true
   }
   catch {
@@ -3713,6 +3831,8 @@ function createGameView(slot = 0) {
 
   const wc = view.webContents
 
+  guardGameNavigation(wc)
+
   wc.setWindowOpenHandler(({ url }) => {
     let target
     try {
@@ -3721,6 +3841,8 @@ function createGameView(slot = 0) {
     catch {
       return { action: 'deny' }
     }
+    if (!['http:', 'https:'].includes(target.protocol))
+      return { action: 'deny' }
     if (shouldOpenInEmbeddedPopup(target.hostname)) {
       // GREE 登录依赖移动 UA 与 window.opener 的 web_message 回传；
       // 弹窗需与游戏视口保持相同的非沙箱设置，否则 Electron 会把 opener 置空。
@@ -3753,6 +3875,7 @@ function createGameView(slot = 0) {
     catch {
       // ignore
     }
+    attachChildWindowGuard(child)
   })
 
   wc.on('did-start-loading', () => {
@@ -4587,9 +4710,15 @@ function setupIpc() {
   })
 
   ipcMain.handle('bookmarks:open', async (_event, payload = {}) => {
-    const url = normalizeQuickUrl(payload?.url)
-    if (!url)
+    const target = classifyNavigationUrl(payload?.url)
+    if (target.kind === 'invalid')
       return { ok: false, error: '书签地址无效' }
+    if (target.kind === 'external') {
+      if (!openExternalUrl(target.url))
+        return { ok: false, error: '无法打开系统浏览器' }
+      return { ok: true, mode: 'external', url: target.url }
+    }
+    const url = target.url
     if (payload?.mode === 'window') {
       try {
         openBookmarkWindow(url, typeof payload.title === 'string' ? payload.title : '')
@@ -4929,7 +5058,12 @@ function setupIpc() {
         wc.loadURL(currentHomeUrl)
       }
       else if (action === 'navigate' && typeof payload === 'string') {
-        wc.loadURL(payload)
+        const target = classifyNavigationUrl(payload)
+        if (target.kind === 'invalid')
+          return false
+        if (target.kind === 'external')
+          return openExternalUrl(target.url)
+        wc.loadURL(target.url)
       }
       else if (action === 'quick-access') {
         openQuickAccess()
