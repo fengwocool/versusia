@@ -2,8 +2,8 @@ import type { GameProxyConfig } from '@tarou/types/client'
 import { GAME_HOME_URL } from './game'
 
 export const DESKTOP_APP_IDS = {
-  packaged: 'com.versusia.desktop',
-  development: 'com.versusia.desktop.dev',
+  packaged: 'com.versusia.desktop.app',
+  development: 'com.versusia.desktop.app.dev',
 } as const
 
 export const DESKTOP_GAME_PROXY = {

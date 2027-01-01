@@ -5819,7 +5819,7 @@ process.on('unhandledRejection', (reason) => {
   console.error('[unhandledRejection]', reason)
 })
 
-app.setAppUserModelId('com.versusia.desktop')
+app.setAppUserModelId('com.versusia.desktop.app')
 loadAppPreferences()
 applyProcessNameAlias()
 applyGraphicsPreferences()
