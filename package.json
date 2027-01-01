@@ -10,7 +10,7 @@
     "build": "npm run build:renderer && npm run build:core",
     "build:renderer": "vite build",
     "build:core": "vite build --config vite.core.config.mjs",
-    "test": "node --test tests/",
+    "test": "node --test tests/game-progress.test.mjs tests/regression-0.2.0-fixes.test.mjs tests/navigation-guard.test.mjs",
     "start": "npm run build && electron .",
     "demo": "npm run build && electron . --demo",
     "electron": "electron .",
