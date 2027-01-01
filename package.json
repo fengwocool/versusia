@@ -13,8 +13,8 @@
     "start": "npm run build && electron .",
     "demo": "npm run build && electron . --demo",
     "electron": "electron .",
-    "pack": "npm run build && electron-builder --win nsis --x64",
-    "pack:dir": "npm run build && electron-builder --win dir --x64",
+    "pack": "npm run build && electron-builder --win nsis --x64 --publish never",
+    "pack:dir": "npm run build && electron-builder --win dir --x64 --publish never",
     "wiki:auto": "electron scripts/wiki-sync.mjs --batch=auto"
   },
   "dependencies": {
