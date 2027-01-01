@@ -248,6 +248,32 @@ export function parseGameEvent(event: ParserEvent) {
     }
   }
 
+  // 十贤者至贤之领域：记录已解锁领域等级
+  if (/\/rest\/npcevoker\/evoker_list\/\d+/.test(url)) {
+    const evoker = responseData?.evoker
+    if (evoker && typeof evoker === 'object') {
+      const openCount = [1, 2, 3, 4].filter(index => Boolean(evoker[index]?.is_open)).length
+      const evokerParam = evoker.param && typeof evoker.param === 'object' ? evoker.param : {}
+      const paramId = Number(evokerParam.npc_id ?? evokerParam.id ?? 0)
+      const masterId = Number(evokerParam.npc_master_id ?? evokerParam.master_id ?? 0)
+      const urlId = Number(String(url).match(/evoker_list\/(\d+)/)?.[1] || 0)
+      const targets = localNpc.value.filter((npc) => {
+        if (paramId && npc.paramId === paramId)
+          return true
+        if (masterId && npc.masterId === masterId)
+          return true
+        return !paramId && !masterId && (npc.paramId === urlId || npc.masterId === urlId)
+      })
+      for (const target of targets) {
+        ;(party as any).mergeLocalNpc({
+          paramId: target.paramId,
+          domainLevel: openCount,
+          domainRequirementLevel: Number(responseData?.requirement_title_level) || 0,
+        })
+      }
+    }
+  }
+
   // Dashboard 处理活动信息展示
   processEventData(url, responseData)
 

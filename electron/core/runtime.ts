@@ -1112,6 +1112,7 @@ export function getCoreViewSnapshot() {
     maxEvolutionLevel: Number.isFinite(Number(npc?.maxEvolutionLevel)) ? Number(npc.maxEvolutionLevel) : null,
     releaseMaxEvolutionLevel: Number.isFinite(Number(npc?.releaseMaxEvolutionLevel)) ? Number(npc.releaseMaxEvolutionLevel) : null,
     phase: Number.isFinite(Number(npc?.phase)) ? Number(npc.phase) : null,
+    domainLevel: Number(npc?.domainLevel) || 0,
     rarity: Number.isFinite(Number(npc?.rarity)) ? Number(npc.rarity) : null,
     quality: Number.isFinite(Number(npc?.quality)) ? Number(npc.quality) : null,
     lbClass: Number.isFinite(Number(npc?.lbClass)) ? Number(npc.lbClass) : null,

@@ -2015,6 +2015,56 @@ async function fetchNpcDetailsFromGame(ids, preferredSlot = null) {
   await Promise.all(Array.from({ length: Math.min(3, pending.length) }, () => worker()))
 }
 
+let evokerDomainFetchInFlight = false
+
+async function fetchEvokerDomainLevelsFromGame(wc) {
+  if (evokerDomainFetchInFlight || !wc || wc.isDestroyed())
+    return
+  evokerDomainFetchInFlight = true
+  try {
+    let snapshot = null
+    try { snapshot = getCoreViewSnapshot() } catch {}
+    const evokers = (snapshot?.characters || [])
+      .filter(character => String(character.masterId || '').startsWith('304016') && character.paramId)
+      .map(character => ({ paramId: Number(character.paramId), masterId: Number(character.masterId) }))
+    if (!evokers.length)
+      return
+    const results = await wc.executeJavaScript(`(async () => {
+      const evokers = ${JSON.stringify(evokers)}
+      const props = document.querySelector('#server-props')
+      const version = props ? JSON.parse(props.textContent || '{}').version || '' : ''
+      const headers = { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json, text/javascript, */*; q=0.01' }
+      if (version) headers['X-VERSION'] = String(version)
+      const out = []
+      for (const evoker of evokers) {
+        const candidates = [evoker.masterId, evoker.paramId].filter(Boolean)
+        for (const id of candidates) {
+          try {
+            const response = await fetch('/rest/npcevoker/evoker_list/' + id + '/1', { headers, credentials: 'same-origin' })
+            if (!response.ok) continue
+            const data = await response.json()
+            if (data && data.evoker) {
+              out.push({ usedId: id, paramId: evoker.paramId, data })
+              break
+            }
+          } catch {}
+        }
+      }
+      return out
+    })()`).catch(() => [])
+    for (const item of Array.isArray(results) ? results : []) {
+      processCoreCapture({
+        url: `https://game.granbluefantasy.jp/rest/npcevoker/evoker_list/${item.usedId}/1`,
+        requestData: null,
+        responseData: item.data,
+      })
+    }
+  }
+  finally {
+    evokerDomainFetchInFlight = false
+  }
+}
+
 let materialInventoryFetchPromise = null
 let materialInventoryFetchTimer = null
 let lastMaterialInventoryFetchAt = 0
@@ -2067,6 +2117,12 @@ async function fetchMaterialInventoryFromGame(slot = null) {
       })
       const snapshot = getCoreViewSnapshot()
       const count = snapshot?.materials ? Object.keys(snapshot.materials).length : 0
+      try {
+        await fetchEvokerDomainLevelsFromGame(wc)
+      }
+      catch (error) {
+        console.warn('[materials] 读取十贤者至贤领域失败:', error?.message || error)
+      }
       if (!count)
         return { ok: false, error: '库存接口返回了数据，但未能解析出素材数量' }
       return { ok: true, count, updatedAt: snapshot?.materialsUpdatedAt || Date.now() }
