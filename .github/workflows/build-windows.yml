@@ -34,7 +34,11 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release create "${{ github.ref_name }}" release/Versusia-*-win-x64-setup.exe \
-            --repo "${{ github.repository }}" \
-            --title "维萨西娅 ${{ github.ref_name }}" \
-            --notes-file docs/CHANGELOG.md
+          if gh release view "${{ github.ref_name }}" --repo "${{ github.repository }}" >/dev/null 2>&1; then
+            gh release upload "${{ github.ref_name }}" release/Versusia-*-win-x64-setup.exe --repo "${{ github.repository }}" --clobber
+          else
+            gh release create "${{ github.ref_name }}" release/Versusia-*-win-x64-setup.exe \
+              --repo "${{ github.repository }}" \
+              --title "维萨西娅 ${{ github.ref_name }}" \
+              --notes-file docs/CHANGELOG.md
+          fi

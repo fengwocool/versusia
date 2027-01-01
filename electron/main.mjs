@@ -1,4 +1,4 @@
-import { app, BrowserWindow, WebContentsView, ipcMain, shell, Menu, clipboard, screen, dialog, Notification, globalShortcut, session, net, powerSaveBlocker, nativeTheme, protocol } from 'electron'
+import { app, BrowserWindow, WebContentsView, ipcMain, shell, Menu, clipboard, screen, dialog, Notification, globalShortcut, session, net, powerSaveBlocker, nativeTheme, protocol, Tray, nativeImage } from 'electron'
 import path from 'node:path'
 import { createHash } from 'node:crypto'
 import fs from 'node:fs'
@@ -21,6 +21,7 @@ const __filename = fileURLToPath(import.meta.url)
 const __dirname = path.dirname(__filename)
 const rootDir = path.join(__dirname, '..')
 const APP_ICON_PATH = path.join(rootDir, 'assets', 'icon.ico')
+const APP_WINDOW_ICON_PATH = path.join(rootDir, 'assets', 'icon-256.png')
 prepareUserDataDirectory()
 
 const GAME_HOSTS = ['game.granbluefantasy.jp', 'gbf.game.mbga.jp', 'steam.granbluefantasy.com']
@@ -191,6 +192,7 @@ let persistTimer = null
 let persistRetryTimer = null
 let windowSaveTimer = null
 let quitting = false
+let tray = null
 let powerSaveBlockerId = null
 let coreReady = false
 let coreFlushTimer = null
@@ -1026,7 +1028,7 @@ function openBookmarkWindow(url, title = '') {
     title: title || `${APP_DISPLAY_NAME} 书签窗口`,
     autoHideMenuBar: true,
     backgroundColor: '#0a1019',
-    icon: APP_ICON_PATH,
+    icon: getWindowIconImage() || APP_WINDOW_ICON_PATH,
     webPreferences: {
       partition: GAME_PARTITION,
       preload: path.join(__dirname, 'game-preload.cjs'),
@@ -1051,7 +1053,7 @@ function openBookmarkWindow(url, title = '') {
             width: 520,
             height: 760,
             autoHideMenuBar: true,
-            icon: APP_ICON_PATH,
+            icon: getWindowIconImage() || APP_WINDOW_ICON_PATH,
             webPreferences: {
               partition: GAME_PARTITION,
               contextIsolation: true,
@@ -3543,7 +3545,7 @@ function createGameView(slot = 0) {
           width: 520,
           height: 760,
           autoHideMenuBar: true,
-          icon: APP_ICON_PATH,
+          icon: getWindowIconImage() || APP_WINDOW_ICON_PATH,
           titleBarStyle: 'default',
           webPreferences: {
             partition,
@@ -5621,6 +5623,59 @@ function setupIpc() {
   })
 }
 
+function getWindowIconImage() {
+  let image = nativeImage.createFromPath(APP_WINDOW_ICON_PATH)
+  if (image.isEmpty())
+    image = nativeImage.createFromPath(APP_ICON_PATH)
+  return image.isEmpty() ? undefined : image
+}
+
+function restoreMainWindowFromTray() {
+  if (!mainWindow || mainWindow.isDestroyed())
+    return
+  bossKeyHidden = false
+  try {
+    if (mainWindow.isMinimized())
+      mainWindow.restore()
+    mainWindow.show()
+    mainWindow.focus()
+  }
+  catch {}
+}
+
+function hideMainWindowToTray() {
+  if (!mainWindow || mainWindow.isDestroyed())
+    return
+  try { mainWindow.hide() } catch {}
+}
+
+function createAppTray() {
+  if (screenshotDir || (tray && !tray.isDestroyed()))
+    return tray
+  try {
+    let image = getWindowIconImage()
+    if (!image)
+      return null
+    const size = process.platform === 'win32' ? 32 : 22
+    image = image.resize({ width: size, height: size, quality: 'best' })
+    tray = new Tray(image)
+    tray.setToolTip(`${APP_DISPLAY_NAME} · Versusia`)
+    tray.setContextMenu(Menu.buildFromTemplate([
+      { label: '显示主窗口', click: () => restoreMainWindowFromTray() },
+      { label: '隐藏到托盘', click: () => hideMainWindowToTray() },
+      { type: 'separator' },
+      { label: `退出 ${APP_DISPLAY_NAME}`, click: () => { quitting = true; app.quit() } },
+    ]))
+    tray.on('click', () => restoreMainWindowFromTray())
+    tray.on('double-click', () => restoreMainWindowFromTray())
+    return tray
+  }
+  catch (error) {
+    console.warn('[tray] 创建托盘图标失败:', error?.message || error)
+    return null
+  }
+}
+
 function createWindow() {
   const windowBounds = resolveWindowBounds()
   if (screenshotDir) {
@@ -5639,7 +5694,7 @@ function createWindow() {
     show: false,
     title: appPreferences.processNameAlias || APP_DISPLAY_NAME,
     titleBarStyle: 'hidden',
-    icon: APP_ICON_PATH,
+    icon: getWindowIconImage() || APP_WINDOW_ICON_PATH,
     titleBarOverlay: {
       color: '#0d121a',
       symbolColor: '#c9d4e3',
@@ -5671,6 +5726,18 @@ function createWindow() {
   })
   for (const eventName of ['resize', 'move', 'maximize', 'unmaximize', 'restore'])
     mainWindow.on(eventName, scheduleWindowPlacementSave)
+  if (typeof mainWindow.setIcon === 'function') {
+    const icon = getWindowIconImage()
+    if (icon) {
+      try { mainWindow.setIcon(icon) } catch {}
+    }
+  }
+  mainWindow.on('minimize', (event) => {
+    if (screenshotDir)
+      return
+    event.preventDefault()
+    hideMainWindowToTray()
+  })
   mainWindow.on('close', () => {
     saveWindowPlacementNow()
   })
@@ -5778,6 +5845,8 @@ else {
     if (mainWindow) {
       if (mainWindow.isMinimized())
         mainWindow.restore()
+      if (!mainWindow.isVisible())
+        mainWindow.show()
       mainWindow.focus()
     }
   })
@@ -5901,6 +5970,7 @@ else {
 
     setupIpc()
     createWindow()
+    createAppTray()
     // 启动时若仍有进行中的战斗（或恢复的战斗记录），补读缺失的角色技能。
     scheduleCurrentDeckNpcDetails(2200)
     scheduleMissingItemNamesFetch(2600)
@@ -5942,6 +6012,10 @@ else {
     if (persistence) {
       persistence.close()
       persistence = null
+    }
+    if (tray && !tray.isDestroyed()) {
+      try { tray.destroy() } catch {}
+      tray = null
     }
   })
 }
