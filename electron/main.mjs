@@ -20,6 +20,7 @@ import { fetchHuijiDatabaseSnapshot } from './wiki-database.mjs'
 const __filename = fileURLToPath(import.meta.url)
 const __dirname = path.dirname(__filename)
 const rootDir = path.join(__dirname, '..')
+const APP_ICON_PATH = path.join(rootDir, 'assets', 'icon.ico')
 prepareUserDataDirectory()
 
 const GAME_HOSTS = ['game.granbluefantasy.jp', 'gbf.game.mbga.jp', 'steam.granbluefantasy.com']
@@ -1025,6 +1026,7 @@ function openBookmarkWindow(url, title = '') {
     title: title || `${APP_DISPLAY_NAME} 书签窗口`,
     autoHideMenuBar: true,
     backgroundColor: '#0a1019',
+    icon: APP_ICON_PATH,
     webPreferences: {
       partition: GAME_PARTITION,
       preload: path.join(__dirname, 'game-preload.cjs'),
@@ -1049,6 +1051,7 @@ function openBookmarkWindow(url, title = '') {
             width: 520,
             height: 760,
             autoHideMenuBar: true,
+            icon: APP_ICON_PATH,
             webPreferences: {
               partition: GAME_PARTITION,
               contextIsolation: true,
@@ -3540,6 +3543,7 @@ function createGameView(slot = 0) {
           width: 520,
           height: 760,
           autoHideMenuBar: true,
+          icon: APP_ICON_PATH,
           titleBarStyle: 'default',
           webPreferences: {
             partition,
@@ -5635,6 +5639,7 @@ function createWindow() {
     show: false,
     title: appPreferences.processNameAlias || APP_DISPLAY_NAME,
     titleBarStyle: 'hidden',
+    icon: APP_ICON_PATH,
     titleBarOverlay: {
       color: '#0d121a',
       symbolColor: '#c9d4e3',
