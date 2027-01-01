@@ -32,7 +32,7 @@ git push -u origin main
 
 1. 在 GitHub 仓库创建 Release，Tag 使用版本号（如 `0.1.0`）
 2. 上传 `release/Versusia-0.1.0-win-x64-setup.exe`
-3. 如需应用内更新检测，在仓库根目录维护 `changelog.json`，并在「设置 → 脚本与关于 → 关于与更新」填写发布仓库 `owner/repo`
+3. 应用内更新检测默认使用 `fengwocool/versusia`，仓库根目录维护 `changelog.json`；如需更换发布仓库，可在「设置 → 脚本与关于 → 关于与更新」修改
 4. 更新资产名称需与 `electron/update.mjs` 中的规则一致：
    - Windows：`Versusia-<version>-win-x64-setup.exe`
    - macOS：`Versusia-<version>-mac-arm64.dmg`

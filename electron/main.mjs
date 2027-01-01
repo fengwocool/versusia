@@ -145,7 +145,7 @@ let currentShortcutBindings = normalizeShortcutBindings(null)
 let currentTheme = 'dark'
 let currentAccent = 'blue'
 let currentLowUsage = false
-let appPreferences = { hardwareAcceleration: true, updateMirror: false, skippedVersion: '', updateRepository: '', graphicsBackend: 'default', gpuPreference: 'auto', processNameAlias: '' }
+let appPreferences = { hardwareAcceleration: true, updateMirror: false, skippedVersion: '', updateRepository: UPDATE_REPOSITORY, graphicsBackend: 'default', gpuPreference: 'auto', processNameAlias: '' }
 let preferencesFilePath = ''
 let initialHardwareAcceleration = true
 let initialGraphicsBackend = 'default'
@@ -1085,7 +1085,7 @@ function loadAppPreferences() {
           hardwareAcceleration: parsed.hardwareAcceleration !== false,
           updateMirror: Boolean(parsed.updateMirror),
           skippedVersion: typeof parsed.skippedVersion === 'string' ? parsed.skippedVersion : '',
-          updateRepository: typeof parsed.updateRepository === 'string' ? parsed.updateRepository.trim().slice(0, 120) : '',
+          updateRepository: typeof parsed.updateRepository === 'string' && parsed.updateRepository.trim() ? parsed.updateRepository.trim().slice(0, 120) : UPDATE_REPOSITORY,
           graphicsBackend: GRAPHICS_BACKENDS.includes(parsed.graphicsBackend) ? parsed.graphicsBackend : 'default',
           gpuPreference: GPU_PREFERENCES.includes(parsed.gpuPreference) ? parsed.gpuPreference : 'auto',
           processNameAlias: typeof parsed.processNameAlias === 'string' ? parsed.processNameAlias.trim().slice(0, 40) : '',

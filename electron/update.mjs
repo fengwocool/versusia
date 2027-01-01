@@ -1,5 +1,5 @@
 export const CHANGELOG_PATH = 'changelog.json'
-export const UPDATE_REPOSITORY = ''
+export const UPDATE_REPOSITORY = 'fengwocool/versusia'
 
 export function validateVersion(version) {
   if (typeof version !== 'string'
