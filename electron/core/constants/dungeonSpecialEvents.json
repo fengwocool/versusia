@@ -1,0 +1,121 @@
+[
+  {
+    "incidentId": 1,
+    "icon": "10_guru",
+    "comment": "邪教主",
+    "description": ""
+  },
+  {
+    "incidentId": 2,
+    "icon": "10_fanatic",
+    "comment": "狂信者1",
+    "description": ""
+  },
+  {
+    "incidentId": 3,
+    "icon": "10_fanatic",
+    "comment": "狂信者2",
+    "description": ""
+  },
+  {
+    "incidentId": 5,
+    "icon": "10_teleport_glow",
+    "comment": "浮游城传送",
+    "description": ""
+  },
+  {
+    "incidentId": 6,
+    "icon": "10_teleport",
+    "comment": "浮游城传送",
+    "description": ""
+  },
+  {
+    "incidentId": 7,
+    "icon": "10_teleport",
+    "comment": "浮游城传送",
+    "description": ""
+  },
+  {
+    "incidentId": 8,
+    "icon": "10_research",
+    "comment": "浮游城研究者",
+    "description": ""
+  },
+  {
+    "incidentId": 4,
+    "icon": "10_incident",
+    "comment": "浮游城",
+    "hasBackground": true,
+    "description": "随机金色导本三选一"
+  },
+  {
+    "incidentId": 9,
+    "icon": "10_incident",
+    "comment": "时停塔",
+    "hasBackground": true,
+    "description": "4连战，战斗时不增加步数"
+  },
+  {
+    "incidentId": 10,
+    "icon": "10_incident",
+    "comment": "花园",
+    "hasBackground": true,
+    "description": "恢复所有生命值，技能和召唤即时可用。\n获得特殊导本: 我方所有技能cd-1，战斗开始时回复10%血量"
+  },
+  {
+    "incidentId": 11,
+    "icon": "10_incident",
+    "comment": "监狱",
+    "hasBackground": true,
+    "description": "战斗/潜入/使用钥匙进入监狱，成功后可获得一个金色导本或解放一个召唤"
+  },
+  {
+    "incidentId": 12,
+    "icon": "10_incident",
+    "comment": "温泉",
+    "hasBackground": true,
+    "description": "恢复所有生命值，技能和召唤即时可用。\n选择两个导本随机变化或者获得一个随机导本。"
+  },
+  {
+    "incidentId": 13,
+    "icon": "10_incident",
+    "comment": "铁匠",
+    "hasBackground": true,
+    "description": "获得一个最大血量下降20%的负面导本，解放两个召唤\n获得一个最大血量下降20%的负面导本，解放两个武器\n选择两个导本随机变化\n经过3回合获得600金币"
+  },
+  {
+    "incidentId": 14,
+    "icon": "10_incident",
+    "comment": "堡垒",
+    "hasBackground": true,
+    "description": "与强敌战斗，胜利后获得一个金色导本，同时解放一个角色或者武器"
+  },
+  {
+    "incidentId": 15,
+    "icon": "10_incident",
+    "comment": "教堂",
+    "hasBackground": true,
+    "description": "消耗150金币，选择两个导本随机变化\n消耗300金币，获得特殊导本: 战斗开始的前两回合，我方全体无敌，弱体无效，免疫驱散"
+  },
+  {
+    "incidentId": 16,
+    "icon": "10_incident",
+    "comment": "洞穴",
+    "hasBackground": true,
+    "description": "探索洞穴最多5次，随机奖励和战斗，使用道具鲜血可能遭遇特定强敌"
+  },
+  {
+    "incidentId": 17,
+    "icon": "10_incident",
+    "comment": "石像",
+    "hasBackground": true,
+    "description": "强敌3连战，胜利后获得特殊导本: 战斗开始时我方1号位对敌方全体造成伤害，回合结束时回复我方生命值和奥义值"
+  },
+  {
+    "incidentId": 18,
+    "icon": "10_incident",
+    "comment": "村落",
+    "hasBackground": true,
+    "description": "战胜强敌后获得300金币，并变为一个商店，而且有折扣"
+  }
+]

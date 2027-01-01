@@ -1,0 +1,14 @@
+node_modules/
+dist-renderer/
+dist-main/
+release/
+.game-cache/
+*.log
+*.tmp
+*.bak
+.env
+.env.*
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
