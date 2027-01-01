@@ -34,11 +34,16 @@ node_modules/electron/dist/electron.exe . --demo --view=party
 # 指定用户数据目录（不读写真实用户数据）
 node_modules/electron/dist/electron.exe . --demo --user-data-dir=C:/tmp/versusia-dev
 
-# 实机模式自动截图（输出 ui.png / game.png / full.png；使用独立数据目录避免写入真实数据）
-node_modules/electron/dist/electron.exe . --user-data-dir=C:/tmp/versusia-dev --view=dashboard --screenshot-dir=./docs/screenshots --screenshot-delay=11000
+# 实机模式自动截图（输出 ui.png / game.png / game2.png / full.png；使用独立数据目录避免写入真实数据）
+node_modules/electron/dist/electron.exe . --user-data-dir=C:/tmp/versusia-dev --view=dashboard --screenshot-dir=./docs/screenshots --screenshot-delay=15000
+
+# 养成页可指定初始标签页（characters / weapons / summons）
+node_modules/electron/dist/electron.exe . --user-data-dir=C:/tmp/versusia-dev --view=characters --tab=weapons --screenshot-dir=C:/tmp/versusia-shot-weapons --screenshot-delay=15000
 ```
 
 支持的 `--view=`：`dashboard`、`bookmarks`、`combat`、`history`、`drop`、`party`、`characters`、`artifact`、`odiant`、`gacha`、`dungeon`、`patient`、`profiles`、`settings`。
+
+文档截图建议使用真实用户数据的临时副本与完整登录态生成，并将每次输出的 `full.png` 复制为 `docs/screenshots/<模块名>.png`，避免把账号数据库本体提交到仓库。
 
 ## 图标生成
 

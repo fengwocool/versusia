@@ -250,27 +250,73 @@ export function parseGameEvent(event: ParserEvent) {
 
   // 十贤者至贤之领域：记录已解锁领域等级
   if (/\/rest\/npcevoker\/evoker_list\/\d+/.test(url)) {
-    const evoker = responseData?.evoker
-    if (evoker && typeof evoker === 'object') {
-      const openCount = [1, 2, 3, 4].filter(index => Boolean(evoker[index]?.is_open)).length
-      const evokerParam = evoker.param && typeof evoker.param === 'object' ? evoker.param : {}
-      const paramId = Number(evokerParam.npc_id ?? evokerParam.id ?? 0)
-      const masterId = Number(evokerParam.npc_master_id ?? evokerParam.master_id ?? 0)
-      const urlId = Number(String(url).match(/evoker_list\/(\d+)/)?.[1] || 0)
-      const targets = localNpc.value.filter((npc) => {
-        if (paramId && npc.paramId === paramId)
-          return true
-        if (masterId && npc.masterId === masterId)
-          return true
-        return !paramId && !masterId && (npc.paramId === urlId || npc.masterId === urlId)
-      })
-      for (const target of targets) {
-        ;(party as any).mergeLocalNpc({
-          paramId: target.paramId,
-          domainLevel: openCount,
-          domainRequirementLevel: Number(responseData?.requirement_title_level) || 0,
-        })
+    const evokerRoot = responseData?.evoker ?? responseData?.option?.evoker ?? responseData?.data?.evoker ?? responseData
+    let openCount = 0
+    let nodeCount = 0
+    const visited = new Set<object>()
+    const scanNodes = (value: any, depth = 0) => {
+      if (!value || typeof value !== 'object' || depth > 6 || visited.has(value))
+        return
+      visited.add(value)
+      if (Array.isArray(value)) {
+        for (const entry of value)
+          scanNodes(entry, depth + 1)
+        return
       }
+      if (Object.prototype.hasOwnProperty.call(value, 'is_open')) {
+        nodeCount += 1
+        if (value.is_open === true || Number(value.is_open) === 1)
+          openCount += 1
+        return
+      }
+      for (const [key, entry] of Object.entries(value)) {
+        if (key === 'param' || key === 'support_ability')
+          continue
+        if (entry && typeof entry === 'object')
+          scanNodes(entry, depth + 1)
+      }
+    }
+    scanNodes(evokerRoot)
+    const evokerParam = (evokerRoot && typeof evokerRoot === 'object' && !Array.isArray(evokerRoot))
+      ? (evokerRoot.param && typeof evokerRoot.param === 'object' ? evokerRoot.param : {})
+      : {}
+    const paramId = Number(evokerParam.npc_id ?? evokerParam.id ?? 0)
+    const masterId = Number(evokerParam.npc_master_id ?? evokerParam.master_id ?? 0)
+    const urlId = Number(String(url).match(/evoker_list\/(\d+)/)?.[1] || 0)
+    const targets = localNpc.value.filter((npc) => {
+      if (urlId && (npc.masterId === urlId || npc.paramId === urlId))
+        return true
+      if (paramId && npc.paramId === paramId)
+        return true
+      if (masterId && npc.masterId === masterId)
+        return true
+      return false
+    })
+    const requirementLevel = Number(responseData?.requirement_title_level ?? responseData?.option?.requirement_title_level)
+    const domainLevel = Number.isFinite(requirementLevel) && requirementLevel > 0
+      ? Math.min(4, Math.max(0, requirementLevel))
+      : (nodeCount > 0 ? Math.min(4, openCount) : 0)
+    for (const target of targets) {
+      ;(party as any).mergeLocalNpc({
+        paramId: target.paramId,
+        domainLevel,
+        domainRequirementLevel: Number.isFinite(requirementLevel) ? requirementLevel : 0,
+      })
+    }
+  }
+
+  // 十天众极星之光迹：记录当前等级
+  if (/\/rest\/npcnumbers\/numbers_list\/\d+/.test(url)) {
+    const raw = responseData?.option && typeof responseData.option === 'object' ? responseData.option : responseData
+    const rawLevel = Number(raw?.requirement_title_level ?? raw?.level ?? NaN)
+    const polarisLevel = Number.isFinite(rawLevel) ? Math.max(0, Math.min(5, rawLevel)) : 0
+    const urlId = Number(String(url).match(/numbers_list\/(\d+)/)?.[1] || 0)
+    const targets = localNpc.value.filter(npc => npc.masterId === urlId || npc.paramId === urlId)
+    for (const target of targets) {
+      ;(party as any).mergeLocalNpc({
+        paramId: target.paramId,
+        polarisLevel,
+      })
     }
   }
 

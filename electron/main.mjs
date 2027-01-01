@@ -125,6 +125,7 @@ const gameCacheDirArg = args.find(arg => arg.startsWith('--game-cache-dir='))?.s
 const screenshotDelayArg = args.find(arg => arg.startsWith('--screenshot-delay='))
 const screenshotDelay = screenshotDelayArg ? Number(screenshotDelayArg.split('=')[1]) || 7000 : 7000
 const initialView = args.find(arg => arg.startsWith('--view='))?.slice('--view='.length) || 'dashboard'
+const initialTab = args.find(arg => arg.startsWith('--tab='))?.slice('--tab='.length) || ''
 const profileArg = args.find(arg => arg.startsWith('--profile='))?.slice('--profile='.length) || ''
 
 let mainWindow = null
@@ -2065,6 +2066,43 @@ async function fetchEvokerDomainLevelsFromGame(wc) {
   }
 }
 
+async function fetchEternalPolarisLevelsFromGame(wc) {
+  if (!wc || wc.isDestroyed())
+    return
+  let snapshot = null
+  try { snapshot = getCoreViewSnapshot() } catch {}
+  const eternals = (snapshot?.characters || [])
+    .filter(character => /^304003\d000$/.test(String(character.masterId || '')))
+    .map(character => Number(character.masterId))
+    .filter(Boolean)
+  if (!eternals.length)
+    return
+  const results = await wc.executeJavaScript(`(async () => {
+    const eternals = ${JSON.stringify(eternals)}
+    const props = document.querySelector('#server-props')
+    const version = props ? JSON.parse(props.textContent || '{}').version || '' : ''
+    const headers = { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json, text/javascript, */*; q=0.01' }
+    if (version) headers['X-VERSION'] = String(version)
+    const out = []
+    for (const id of eternals) {
+      try {
+        const response = await fetch('/rest/npcnumbers/numbers_list/' + id, { headers, credentials: 'same-origin' })
+        if (!response.ok) continue
+        const data = await response.json()
+        out.push({ id, data })
+      } catch {}
+    }
+    return out
+  })()`).catch(() => [])
+  for (const item of Array.isArray(results) ? results : []) {
+    processCoreCapture({
+      url: `https://game.granbluefantasy.jp/rest/npcnumbers/numbers_list/${item.id}`,
+      requestData: null,
+      responseData: item.data,
+    })
+  }
+}
+
 let materialInventoryFetchPromise = null
 let materialInventoryFetchTimer = null
 let lastMaterialInventoryFetchAt = 0
@@ -2122,6 +2160,12 @@ async function fetchMaterialInventoryFromGame(slot = null) {
       }
       catch (error) {
         console.warn('[materials] 读取十贤者至贤领域失败:', error?.message || error)
+      }
+      try {
+        await fetchEternalPolarisLevelsFromGame(wc)
+      }
+      catch (error) {
+        console.warn('[materials] 读取十天众极星之光迹失败:', error?.message || error)
       }
       if (!count)
         return { ok: false, error: '库存接口返回了数据，但未能解析出素材数量' }
@@ -5889,7 +5933,7 @@ function createWindow() {
   applyNativeTheme()
   attachRendererRecovery('主窗口', () => mainWindow?.webContents)
   mainWindow.webContents.on('before-input-event', handleBeforeInputEvent)
-  mainWindow.loadFile(path.join(rootDir, 'dist-renderer', 'index.html'), { query: { view: initialView } })
+  mainWindow.loadFile(path.join(rootDir, 'dist-renderer', 'index.html'), { query: { view: initialView, ...(initialTab ? { tab: initialTab } : {}) } })
   mainWindow.once('ready-to-show', () => {
     mainWindow.show()
     // 记录 Windows 非客户区带来的尺寸偏差，保存时扣除，避免每次启动窗口逐渐变大

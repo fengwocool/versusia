@@ -12,8 +12,9 @@
 - **实时战斗解析**：Boss 血量、回合、倒计时、特殊技 / 试炼条件、敌方 Buff、角色与召唤石技能、伤害构成、时间线、房间成员贡献
 - **战斗记录**：自定义保留场次，记录编成快照（武器盘、召唤石、角色 Limit Bonus 方案、觉醒、追加强化、神器），支持导出 JSON / CSV
 - **掉落统计与素材目标**：每日素材、AP / AAP / BP 消耗、历史掉落、区间统计、Wiki 素材分类与长期目标提醒
-- **队伍信息**：读取当前编成的主角、职业、角色、武器盘、召唤石与效果强化，支持在 Wiki SSR 池中筛选查看
-- **养成档案**：角色 / 武器 / 召唤石全部 Wiki 数据，支持搜索、属性 / 稀有度 / 系列 / 限定类型等筛选，默认隐藏未获得；内置角色 / 召唤石评分，支持从 huiji 与 gamewith 更新数据库
+- **队伍信息**：读取当前编成的主角、职业、角色、武器盘、召唤石与效果强化，武器技能图标与技能等级完整展示
+- **养成档案**：角色 / 武器 / 召唤石全部 Wiki 数据，采用与游戏一致的横向卡面，支持搜索、属性 / 稀有度 / 系列 / 限定类型等筛选，默认隐藏未获得；未学习技能图标灰显，角色按 5★最终上限解放判断终突；内置角色 / 召唤石评分，支持从 huiji 与 gamewith 更新数据库
+- **十贤者 / 十天众养成素材**：按当前等级、上限解放、至贤之领域等级与极星之光迹等级计算剩余养成素材，读取游戏内素材库存并标出持有缺口，支持手动刷新库存与领域进度
 - **神器 / 禁祸 / 抽卡 / 肉鸽 / 标记 / 账户**：对应游戏数据的查看、筛选、记录与管理
 - **桌面能力**：全局快捷键、老板键、置顶、透明度、画面裁切、最小化到系统托盘、独立游戏代理、用户脚本、多账户配置、书签、更新检测、诊断报告、SQLite 备份与恢复
 - **性能优化**：游戏视口独立 GPU 光栅化与零拷贝开关、主窗口后台节流、核心快照合并刷新、界面缓存延迟写入、隐藏工作台暂停无谓刷新
@@ -24,13 +25,29 @@
 | --- | --- |
 | ![概览](docs/screenshots/dashboard.png) | ![战斗](docs/screenshots/combat.png) |
 
-| 掉落 | 队伍 |
+| 战斗记录 | 掉落 |
 | --- | --- |
-| ![掉落](docs/screenshots/drop.png) | ![队伍](docs/screenshots/party.png) |
+| ![记录](docs/screenshots/history.png) | ![掉落](docs/screenshots/drop.png) |
 
-| 战斗记录 | 设置 |
+| 队伍 | 养成 · 角色 |
 | --- | --- |
-| ![记录](docs/screenshots/history.png) | ![设置](docs/screenshots/settings.png) |
+| ![队伍](docs/screenshots/party.png) | ![养成角色](docs/screenshots/characters.png) |
+
+| 养成 · 武器 | 养成 · 召唤石 |
+| --- | --- |
+| ![养成武器](docs/screenshots/weapons.png) | ![养成召唤石](docs/screenshots/summons.png) |
+
+| 神器 | 禁祸 |
+| --- | --- |
+| ![神器](docs/screenshots/artifact.png) | ![禁祸](docs/screenshots/odiant.png) |
+
+| 抽卡 | 肉鸽 |
+| --- | --- |
+| ![抽卡](docs/screenshots/gacha.png) | ![肉鸽](docs/screenshots/dungeon.png) |
+
+| 设置 |  |
+| --- | --- |
+| ![设置](docs/screenshots/settings.png) |  |
 
 > 截图为实机模式运行并读取本地真实数据生成，游戏视口为实际游戏页面；截图中的账号与数据仅用于展示。
 
@@ -58,7 +75,7 @@ npm run demo       # 本地演示模式
 `npm run pack` 会在 `release/` 下生成 Windows NSIS 安装包：
 
 ```text
-release/Versusia-0.1.0-win-x64-setup.exe
+release/Versusia-0.2.0-win-x64-setup.exe
 ```
 
 安装包为当前用户安装，允许选择安装目录，不删除用户数据。更多发布与上传 GitHub 的步骤见 [docs/RELEASE.md](docs/RELEASE.md)。

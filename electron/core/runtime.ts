@@ -1113,6 +1113,7 @@ export function getCoreViewSnapshot() {
     releaseMaxEvolutionLevel: Number.isFinite(Number(npc?.releaseMaxEvolutionLevel)) ? Number(npc.releaseMaxEvolutionLevel) : null,
     phase: Number.isFinite(Number(npc?.phase)) ? Number(npc.phase) : null,
     domainLevel: Number(npc?.domainLevel) || 0,
+    polarisLevel: Number(npc?.polarisLevel) || 0,
     rarity: Number.isFinite(Number(npc?.rarity)) ? Number(npc.rarity) : null,
     quality: Number.isFinite(Number(npc?.quality)) ? Number(npc.quality) : null,
     lbClass: Number.isFinite(Number(npc?.lbClass)) ? Number(npc.lbClass) : null,
@@ -1162,6 +1163,13 @@ export function getCoreViewSnapshot() {
       iconId: String(ability?.iconId || ability?.rawFields?.class_name || ability?.rawFields?.class_name || ability?.rawFields?.class_name || ''),
       iconType: String(ability?.iconType || ''),
       fa: Boolean(ability?.fa),
+      learned: (() => {
+        const raw = ability?.rawFields && typeof ability.rawFields === 'object' ? ability.rawFields : {}
+        const value = ability?.learned ?? ability?.isLearned ?? ability?.is_learned ?? raw.is_available ?? raw.is_learned ?? raw.learned
+        if (value === undefined || value === null || value === '')
+          return true
+        return value !== false && value !== 0 && value !== '0' && value !== 'false'
+      })(),
     })) : [],
     lbNodes: Array.isArray(npc?.lbNodes) ? npc.lbNodes.map((node: any) => ({
       id: String(node?.id || ''),

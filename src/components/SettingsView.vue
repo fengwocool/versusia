@@ -1358,7 +1358,7 @@ async function playSound(sound) {
       </section>
 
       <div v-show="showCategory('about')" class="settings-full">
-        <UpdateSettings :app-version="state.app?.version || '0.1.0'" />
+        <UpdateSettings :app-version="state.app?.version || '0.2.0'" />
         <UserScriptSettings />
         <section class="card settings-card">
           <div class="card-heading">
@@ -1380,7 +1380,7 @@ async function playSound(sound) {
             <li><AppIcon name="check" :size="14" /> 本地资源缓存协议与界面 / 游戏性能优化</li>
           </ul>
           <div class="info-row"><span class="info-label">程序名称</span><span class="info-value">维萨西娅（Versusia）</span></div>
-          <div class="info-row"><span class="info-label">当前版本</span><span class="info-value">v{{ state.app?.version || '0.1.0' }}</span></div>
+          <div class="info-row"><span class="info-label">当前版本</span><span class="info-value">v{{ state.app?.version || '0.2.0' }}</span></div>
           <div class="info-row"><span class="info-label">运行环境</span><span class="info-value">Electron {{ versions.electron || '—' }} · Chromium {{ versions.chrome || '—' }} · Node {{ versions.node || '—' }}</span></div>
           <div class="info-row"><span class="info-label">数据保存</span><span class="info-value">业务数据与账号状态保存在本地 SQLite 与独立游戏分区，用户数据目录为 %APPDATA%\Versusia，不向云端上传。</span></div>
           <div class="info-row"><span class="info-label">数据来源</span><span class="info-value">游戏接口实时解析 · 灰机 Wiki（角色 / 武器 / 召唤石 / 素材） · gamewith（角色 / 召唤石评分）</span></div>

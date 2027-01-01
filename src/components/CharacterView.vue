@@ -52,7 +52,8 @@ const characters = computed(() => {
 })
 const weapons = computed(() => Array.isArray(coreView.value?.weapons) ? coreView.value.weapons : [])
 const summons = computed(() => Array.isArray(coreView.value?.summons) ? coreView.value.summons : [])
-const activeTab = ref('characters')
+const initialTab = new URLSearchParams(location.search).get('tab') || ''
+const activeTab = ref(['characters', 'weapons', 'summons'].includes(initialTab) ? initialTab : 'characters')
 const search = ref('')
 const filter = ref('all')
 const attributeFilter = ref('')
@@ -205,7 +206,7 @@ function charSubName(character) {
 
 function charImage(character) {
   const id = character?.detailImageId || character?.deckImageId || (character?.masterId ? `${character.masterId}_01` : '')
-  return assetImg('npc', id, 's')
+  return assetImg('npc', id, 'm')
 }
 
 function charArtifactImage(character) {
@@ -346,6 +347,8 @@ function isMaterialStageDone(character, stage) {
     return Number(character.level || 0) >= Number(stage.targetLevel || stage.target || 9999)
   if (stage.kind === 'domain')
     return Number(character.domainLevel || 0) >= Number(stage.target || 0)
+  if (stage.kind === 'polaris')
+    return Number(character.polarisLevel || 0) >= Number(stage.target || 0)
   return false
 }
 
@@ -388,7 +391,7 @@ function charMaterialPlan(character) {
       next,
       aggregate,
       allDone: remaining.length === 0,
-      progressUnknown: section.key === 'polaris',
+      progressUnknown: false,
     }
   })
   return sections
@@ -635,6 +638,23 @@ function abilityIconUrl(ability) {
   return id ? abilityIcon(id) : ''
 }
 
+function isFinalUncap(character) {
+  const evolution = Number(character?.evolution)
+  if (Number.isFinite(evolution) && evolution > 0)
+    return evolution >= 5
+  return Boolean(character?.isAugment) && Number(character?.level || 0) >= 100
+}
+
+function isAbilityLearned(ability) {
+  if (!ability)
+    return true
+  const raw = ability.rawFields || {}
+  const value = ability.learned ?? ability.isLearned ?? ability.is_learned ?? raw.is_available ?? raw.is_learned ?? raw.learned
+  if (value === undefined || value === null || value === '')
+    return true
+  return value !== false && value !== 0 && value !== '0' && value !== 'false'
+}
+
 function characterSpecialSkill(character) {
   const skill = character?.specialSkill
   if (!skill || (!skill.name && !skill.description))
@@ -689,6 +709,7 @@ function characterSkillEntries(character) {
         cooldown: String(skill.cooldown || '').trim() || (gameAbility ? abilityCooldown(gameAbility).replace(/^冷却\s*/, '') : ''),
         iconUrl: gameAbility ? abilityIconUrl(gameAbility) : '',
         color: gameAbility ? getGbfSkillColor(gameAbility) : '',
+        learned: gameAbility ? isAbilityLearned(gameAbility) : true,
       })
     }
   }
@@ -704,6 +725,7 @@ function characterSkillEntries(character) {
         cooldown: '',
         iconUrl: '',
         color: '',
+        learned: true,
       })
     }
   }
@@ -717,6 +739,7 @@ function characterSkillEntries(character) {
         cooldown: abilityCooldown(ability).replace(/^冷却\s*/, ''),
         iconUrl: abilityIconUrl(ability),
         color: getGbfSkillColor(ability),
+        learned: isAbilityLearned(ability),
       })
     }
   }
@@ -996,15 +1019,14 @@ onBeforeUnmount(() => {
           v-for="character in pagedCharacters"
           :key="characterKey(character)"
           class="character-card"
-          :class="{ expanded: expandedId === characterKey(character), augmented: character.isAugment, unowned: character.owned === false }"
+          :class="{ expanded: expandedId === characterKey(character), augmented: isFinalUncap(character), unowned: character.owned === false }"
         >
           <div class="character-summary">
             <div class="character-visual">
               <div class="character-portrait img-shell">
                 <AppIcon name="user" :size="26" />
                 <img v-if="charImage(character)" :src="charImage(character)" :alt="charName(character)" draggable="false" @error="hideBroken">
-                <span v-if="character.isAugment" class="augment-tag">终突</span>
-                <span v-if="character.attribute" class="attr-badge" :class="`attr-${character.attribute}`">{{ attributeLabels[character.attribute] || '?' }}</span>
+                <span v-if="isFinalUncap(character)" class="augment-tag">终突</span>
               </div>
               <div class="character-skill-icons">
                 <template v-for="row in characterSkillRows(character)" :key="row.key">
@@ -1015,7 +1037,7 @@ onBeforeUnmount(() => {
                       :title="`${row.label} · ${skill.name}`"
                       :content="skillTooltip(skill)"
                     >
-                      <span class="skill-icon-btn" :class="`skill-${row.key}`">
+                      <span class="skill-icon-btn" :class="[`skill-${row.key}`, { unlearned: skill.learned === false }]">
                         <img v-if="skill.iconUrl" :src="skill.iconUrl" alt="" draggable="false" @error="hideBroken">
                         <AppIcon v-else :name="row.key === 'ougi' ? 'sparkles' : row.key === 'skill' ? 'bolt' : 'shield'" :size="12" />
                       </span>
@@ -1280,7 +1302,7 @@ onBeforeUnmount(() => {
                   class="ability-skill-row"
                 >
                   <span class="ability-skill-color" :style="{ background: getGbfSkillColor(ability) }" />
-                  <div class="ability-skill-icon">
+                  <div class="ability-skill-icon" :class="{ unlearned: !isAbilityLearned(ability) }">
                     <AppIcon name="bolt" :size="16" />
                     <img v-if="abilityIconUrl(ability)" :src="abilityIconUrl(ability)" alt="" draggable="false" @error="hideBroken">
                   </div>
@@ -1385,14 +1407,14 @@ onBeforeUnmount(() => {
 .filter-btn:hover { color: var(--text-2); background: rgba(255,255,255,0.06); }
 .filter-btn.active { color: #cfe5ff; border-color: rgba(90,162,255,0.42); background: rgba(90,162,255,0.12); }
 
-.character-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 12px; align-items: start; }
+.character-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 12px; align-items: start; }
 .character-card { border-radius: 12px; background: rgba(255,255,255,0.025); border: 1px solid rgba(255,255,255,0.055); padding: 11px; display: flex; flex-direction: column; gap: 10px; min-width: 0; overflow: hidden; }
 .character-card.expanded { grid-column: 1 / -1; border-color: rgba(90,162,255,0.25); }
 .character-card.unowned { opacity: 0.58; filter: grayscale(0.85); }
 .character-card.unowned:hover, .character-card.unowned.expanded { opacity: 0.86; }
 .meta-tag.unowned-tag { color: var(--muted); background: rgba(148,163,184,0.16); }
 .character-summary { display: flex; gap: 11px; min-width: 0; }
-.character-visual { width: 96px; flex: none; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.character-visual { width: 132px; flex: none; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .character-skill-icons { display: flex; flex-direction: column; gap: 4px; }
 .skill-icon-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-height: 20px; }
 .skill-icon-btn { width: 20px; height: 20px; flex: none; display: grid; place-items: center; border-radius: 4px; border: 1px solid rgba(255,255,255,0.09); background: rgba(255,255,255,0.04); overflow: hidden; color: var(--faint); }
@@ -1400,7 +1422,10 @@ onBeforeUnmount(() => {
 .skill-icon-btn.skill-ougi { color: var(--gold); border-color: rgba(240,197,107,0.25); background: rgba(240,197,107,0.08); }
 .skill-icon-btn.skill-skill { color: var(--blue); border-color: rgba(90,162,255,0.22); background: rgba(90,162,255,0.08); }
 .skill-icon-btn.skill-passive { color: var(--green); border-color: rgba(74,222,128,0.20); background: rgba(74,222,128,0.07); }
-.character-portrait { width: 100%; height: 112px; border-radius: 10px; flex: none; overflow: hidden; position: relative; display: grid; place-items: center; background: linear-gradient(150deg, #1a2638, #101824); border: 1px solid rgba(255,255,255,0.07); color: var(--faint); }
+.skill-icon-btn.unlearned { border-color: rgba(148,163,184,0.16); background: rgba(148,163,184,0.05); color: var(--faint); }
+.skill-icon-btn.unlearned img { filter: grayscale(1) saturate(0); opacity: 0.52; }
+.skill-icon-btn.unlearned > svg { opacity: 0.45; }
+.character-portrait { width: 100%; height: auto; aspect-ratio: 7 / 4; border-radius: 8px; flex: none; overflow: hidden; position: relative; display: grid; place-items: center; background: linear-gradient(150deg, #1a2638, #101824); border: 1px solid rgba(255,255,255,0.07); color: var(--faint); }
 .character-portrait img { position: relative; z-index: 1; width: 100%; height: 100%; object-fit: cover; }
 .character-portrait > svg { position: absolute; z-index: 0; opacity: 0.45; }
 .character-portrait .augment-tag { position: absolute; z-index: 3; left: 4px; top: 4px; padding: 1px 5px; border-radius: 4px; background: rgba(240,197,107,0.9); color: #1a1305; font-size: calc(8px * var(--ui-font-scale)); font-weight: 700; }
@@ -1465,6 +1490,8 @@ onBeforeUnmount(() => {
 .ability-skill-icon { position: relative; display: grid; place-items: center; width: 32px; height: 32px; flex: none; border-radius: 6px; overflow: hidden; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.06); color: var(--faint); }
 .ability-skill-icon img { position: relative; z-index: 1; width: 100%; height: 100%; object-fit: contain; }
 .ability-skill-icon > svg { position: absolute; z-index: 0; opacity: 0.4; }
+.ability-skill-icon.unlearned { background: rgba(148,163,184,0.06); border-color: rgba(148,163,184,0.14); color: var(--faint); }
+.ability-skill-icon.unlearned img { filter: grayscale(1) saturate(0); opacity: 0.52; }
 .ability-skill-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
 .ability-skill-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0; }
 .ability-skill-kind { flex: none; font-size: calc(8.5px * var(--ui-font-scale)); color: var(--faint); }
@@ -1530,7 +1557,7 @@ onBeforeUnmount(() => {
 .ee-overview-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px; }
 .ee-overview-item { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 8px; border-radius: 9px; border: 1px solid rgba(255,255,255,0.07); background: rgba(255,255,255,0.025); }
 .ee-overview-item.unowned { opacity: 0.62; }
-.ee-overview-avatar { position: relative; overflow: hidden; display: grid; place-items: center; width: 38px; height: 48px; border-radius: 7px; flex: none; background: linear-gradient(150deg, #1a2638, #101824); border: 1px solid rgba(255,255,255,0.08); color: var(--faint); }
+.ee-overview-avatar { position: relative; overflow: hidden; display: grid; place-items: center; width: 56px; height: 32px; border-radius: 6px; flex: none; background: linear-gradient(150deg, #1a2638, #101824); border: 1px solid rgba(255,255,255,0.08); color: var(--faint); }
 .ee-overview-avatar img { position: relative; z-index: 1; width: 100%; height: 100%; object-fit: cover; display: block; }
 .ee-overview-avatar > svg { position: absolute; z-index: 0; opacity: 0.45; }
 .ee-overview-info { min-width: 0; display: flex; flex-direction: column; gap: 2px; }

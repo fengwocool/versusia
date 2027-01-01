@@ -60,17 +60,26 @@
 5. 主进程合并核心同步（`scheduleCoreSync`，200ms 防抖），更新界面状态并广播
 6. 渲染层在状态版本变化后经 420ms 防抖请求 `core:get-snapshot`，更新当前页面数据
 
+### 游戏接口采集补充
+
+- 养成列表 / 详情：`/npc/list/*`、`/npc/npc/*`、`/npczenith/content/index`、`/npczenith/bonus_list/*`、`/weapon/list/*`、`/summon/list/*`
+- 角色技能：解析 `ability[1..4]` 时将 `is_available` 等原始字段保留到 `rawFields`，运行时快照输出 `learned` 供渲染层判断未学习技能并灰显
+- 角色状态：运行时快照输出 `evolution`、`domainLevel`、`polarisLevel` 等字段；终突按 `evolution >= 5`（5★最终上限解放）判断
+- 素材库存：`/item/article_list/{page}`、`/item/article_list_by_filter_mode`，主进程在游戏视口内按需刷新并写入 `core:localMaterialList`
+- 十贤者至贤之领域：`/rest/npcevoker/evoker_list/{角色ID}/1`，解析 `is_open` 节点与 `requirement_title_level` 写入 `domainLevel`
+- 十天众极星之光迹：`/rest/npcnumbers/numbers_list/{角色ID}`，读取 `requirement_title_level` 写入 `polarisLevel`
+
 ### 持久化键
 
 - 原型数据：`player`、`battle`、`events`、`stats`、`settings`、`window`、`bookmarks`、`userScripts`、`gameProxy` 等
-- 核心状态：`core:*`（如 `core:localNpc`、`core:localWeaponList`、`core:localSummonList`、`core:localDeck`、`core:battleRecord`、`core:battleRecordLimit`、`core:characterLbPlans` 等）
+- 核心状态：`core:*`（如 `core:localNpc`、`core:localWeaponList`、`core:localSummonList`、`core:localDeck`、`core:battleRecord`、`core:battleRecordLimit`、`core:characterLbPlans`、`core:localMaterialList`、`core:localMaterialListUpdatedAt` 等）
 - 应用级扩展：`dropGoals`、`partyLoadouts`、`characterRatingsSync`、`databaseSync`、`characterLbPlans`
 
 ## 渲染层结构
 
 - `src/App.vue`：工作台外壳、游戏布局、状态订阅与核心视图刷新
 - `src/components/`：每个功能页面对应一个独立 Vue 组件，按需挂载
-- `src/i18n/`：中文翻译词库与 Wiki 派生数据（角色、武器、召唤石、素材等）
+- `src/i18n/`：中文翻译词库与 Wiki 派生数据（角色、武器、召唤石、素材、十贤者 / 十天众素材需求等）
 - `src/gameAssets.js`：官方资源 URL 与本地缓存协议封装
 
 渲染层使用 `shallowRef` 持有核心视图快照，避免大对象深度代理；快照缓存延迟写入 `localStorage`，降低主线程序列化卡顿。

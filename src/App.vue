@@ -20,7 +20,7 @@ import { CORE_VIEW_CACHE_KEY, readJsonCache, writeJsonCache } from './cache'
 import { formatTime } from './utils'
 
 const emptyState = () => ({
-  app: { version: '0.1.0', demo: false, platform: 'win32', versions: {} },
+  app: { version: '0.2.0', demo: false, platform: 'win32', versions: {} },
   connection: { attached: false, url: '', title: '', uaMode: 'mobile', activeSlot: 0, loading: true },
   player: { uid: '', name: '', sex: '', stone: null, tickets: { single: null, ten: null }, profileUpdatedAt: 0 },
   stats: { captured: 0, parsed: 0, wsFrames: 0, battleActions: 0 },
@@ -530,7 +530,7 @@ watch([gameWindowCount, singleGameSlot, () => state.value.gamePaneOrder], async 
             <AppIcon :name="connection.attached ? 'wifi' : 'clock'" :size="15" />
             <span>{{ stats.captured || 0 }}</span>
           </div>
-          <div class="rail-version">v{{ state.app?.version || '0.1.0' }}</div>
+          <div class="rail-version">v{{ state.app?.version || '0.2.0' }}</div>
         </div>
       </aside>
 

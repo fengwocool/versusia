@@ -184,7 +184,7 @@ function summonSource(summon) {
 }
 
 function summonImage(summon) {
-  return assetImg('summon', summon?.imageId || summon?.masterId, 's')
+  return assetImg('summon', summon?.imageId || summon?.masterId, 'm')
 }
 
 function summonInfo(summon) {
@@ -545,7 +545,7 @@ onBeforeUnmount(() => {
 .item-image { position: relative; display: grid; place-items: center; flex: none; border-radius: 10px; overflow: hidden; background: linear-gradient(150deg, #1a2638, #101824); border: 1px solid rgba(255,255,255,0.07); color: var(--faint); }
 .item-image img { position: relative; z-index: 1; width: 100%; height: 100%; object-fit: cover; }
 .item-image > svg { position: absolute; z-index: 0; opacity: 0.4; }
-.summon-image { width: 78px; height: 78px; border-radius: 50%; }
+.summon-image { width: 112px; height: 64px; border-radius: 8px; }
 .item-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
 .item-title { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
 .item-title strong { min-width: 0; font-size: calc(12.5px * var(--ui-font-scale)); color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
