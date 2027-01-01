@@ -356,9 +356,10 @@ function charMaterialPlan(character) {
     const stages = section.stages.map((stage) => {
       const done = isMaterialStageDone(character, stage)
       const materials = stage.materials.map((material) => {
-        const owned = Number(inventory[material.key]) || 0
-        const missing = Math.max(0, Number(material.count) - owned)
-        return { ...material, owned, missing, enough: missing === 0 }
+        const currency = material.key === 'currency:rupee'
+        const owned = currency ? null : (Number(inventory[material.key]) || 0)
+        const missing = currency ? 0 : Math.max(0, Number(material.count) - owned)
+        return { ...material, currency, owned, missing, enough: currency || missing === 0 }
       })
       return { ...stage, completed: done, materials }
     })
@@ -367,15 +368,15 @@ function charMaterialPlan(character) {
     const totals = new Map()
     for (const stage of remaining) {
       for (const material of stage.materials) {
-        const old = totals.get(material.key) || { key: material.key, name: material.name, imgId: material.imgId, count: 0 }
+        const old = totals.get(material.key) || { key: material.key, name: material.name, imgId: material.imgId, count: 0, currency: material.key === 'currency:rupee' }
         old.count += Number(material.count) || 0
         totals.set(material.key, old)
       }
     }
     const aggregate = [...totals.values()].map((item) => {
-      const owned = Number(inventory[item.key]) || 0
-      const missing = Math.max(0, item.count - owned)
-      return { ...item, owned, missing, enough: missing === 0 }
+      const owned = item.currency ? null : (Number(inventory[item.key]) || 0)
+      const missing = item.currency ? 0 : Math.max(0, item.count - owned)
+      return { ...item, owned, missing, enough: item.currency || missing === 0 }
     }).sort((a, b) => (b.missing - a.missing) || a.name.localeCompare(b.name, 'zh-Hans-CN'))
     return {
       key: section.key,
@@ -1151,9 +1152,11 @@ onBeforeUnmount(() => {
                         </div>
                         <div class="ee-material-info">
                           <strong :title="mat.name">{{ mat.name }}</strong>
-                          <span>持有 {{ mat.owned }} / 需要 {{ mat.count }}</span>
+                          <span v-if="mat.currency">游戏金币 · 需要 {{ formatNumber(mat.count) }}</span>
+                          <span v-else>持有 {{ mat.owned }} / 需要 {{ mat.count }}</span>
                         </div>
-                        <em v-if="mat.missing > 0">缺 {{ mat.missing }}</em>
+                        <em v-if="mat.currency" class="ok">金币</em>
+                        <em v-else-if="mat.missing > 0">缺 {{ mat.missing }}</em>
                         <em v-else class="ok">足够</em>
                       </div>
                     </div>
@@ -1176,9 +1179,11 @@ onBeforeUnmount(() => {
                           </div>
                           <div class="ee-material-info">
                             <strong :title="mat.name">{{ mat.name }}</strong>
-                            <span>总需 {{ mat.count }} · 持有 {{ mat.owned }}</span>
+                            <span v-if="mat.currency">游戏金币 · 总需 {{ formatNumber(mat.count) }}</span>
+                            <span v-else>总需 {{ mat.count }} · 持有 {{ mat.owned }}</span>
                           </div>
-                          <em v-if="mat.missing > 0">缺 {{ mat.missing }}</em>
+                          <em v-if="mat.currency" class="ok">金币</em>
+                          <em v-else-if="mat.missing > 0">缺 {{ mat.missing }}</em>
                           <em v-else class="ok">足够</em>
                         </div>
                       </div>
