@@ -119,7 +119,6 @@ build/                  NSIS 安装脚本
 
 - 所有账号配置、Cookie、解析数据、设置、日志均保存在本机用户数据目录 `%APPDATA%\Versusia`
 - 不提供云端账号或数据上传；只访问游戏页面、游戏官方 CDN、灰机 Wiki、gamewith 等必要网络资源
-- 从旧版本 `Grancypher` / `tarou-desktop-prototype` 升级时，首次启动会自动迁移旧数据目录并保留原有数据库与登录状态
 - 详细说明见 [docs/USER_GUIDE.md](docs/USER_GUIDE.md) 与 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 
 ## 参与开发
